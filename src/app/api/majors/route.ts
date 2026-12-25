@@ -146,6 +146,12 @@ export async function GET(req: NextRequest) {
   const group = normalize(safeString(req.nextUrl.searchParams.get('group'), 40), VALID_GROUPS, '来源分类', filterWarnings);
   const tag = normalize(safeString(req.nextUrl.searchParams.get('tag'), 20), VALID_TAGS, '标签', filterWarnings);
   const discipline = normalize(safeString(req.nextUrl.searchParams.get('discipline'), 40), VALID_DISCIPLINES, '学科大类', filterWarnings);
+  // 服务端分页模式：只有显式携带 page / pageSize 时启用（前端目录页使用），
+  // 不带分页参数的外部脚本与深链请求保持原有全量响应契约不变。
+  const sp = req.nextUrl.searchParams;
+  const paged = sp.has('page') || sp.has('pageSize');
+  const tier = paged ? normalize(safeString(sp.get('tier'), 10), new Set(['精选样本', '目录推算']), '口径', filterWarnings) : '';
+  const onlySchool = paged && (sp.get('onlySchool') === '1' || sp.get('onlySchool') === 'true');
 
   const { rows, taxonomy, groupStats, tagStats, integrity } = getSnapshot();
 
@@ -153,7 +159,9 @@ export async function GET(req: NextRequest) {
     (!group || r.group === group) &&
     (!tag || r.tag === tag) &&
     (!discipline || r.discipline === discipline) &&
-    matchesQuery(r, q));
+    matchesQuery(r, q) &&
+    (!tier || r.tier === tier) &&
+    (!onlySchool || r.isSchool));
 
   // 分面计数：排除该控件自身的筛选维度，统计「当前其他条件下各可选项还剩多少」
   const groupBase = rows.filter((r) => (!tag || r.tag === tag) && (!discipline || r.discipline === discipline) && matchesQuery(r, q));
@@ -165,6 +173,43 @@ export async function GET(req: NextRequest) {
   const disciplineOptions = DISCIPLINE_META
     .filter((c) => c.id !== 'other' || taxonomy.unclassified > 0)
     .map((c) => ({ ...c, count: disciplineCounts.get(c.id) || 0 }));
+
+  if (paged) {
+    const sortRaw = sp.get('sort') || 'heat';
+    const sort = sortRaw === 'name' || sortRaw === 'risk' ? sortRaw : 'heat';
+    const pageSizeRaw = Math.floor(Number(sp.get('pageSize') || 24));
+    const pageSize = Number.isFinite(pageSizeRaw) ? Math.min(100, Math.max(1, pageSizeRaw)) : 24;
+    const pageRaw = Math.floor(Number(sp.get('page') || 0));
+    const tierFirst = (a: (typeof filtered)[number], b: (typeof filtered)[number]) =>
+      Number(b.isSchool) - Number(a.isSchool) || (a.tier === '精选样本' ? 0 : 1) - (b.tier === '精选样本' ? 0 : 1);
+    const sorted = filtered.slice().sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name, 'zh-CN');
+      if (sort === 'risk') return tierFirst(a, b) || (b.topRisk?.score ?? 0) - (a.topRisk?.score ?? 0);
+      return tierFirst(a, b) || b.heat - a.heat || a.name.localeCompare(b.name, 'zh-CN');
+    });
+    const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+    const page = Math.min(pageCount - 1, Math.max(0, Number.isFinite(pageRaw) ? pageRaw : 0));
+    const compactTaxonomy = {
+      ...taxonomy,
+      categories: taxonomy.categories.map((c) => ({ ...c, majors: c.majors.slice(0, 5) })),
+    };
+    return Response.json({
+      rows: sorted.slice(page * pageSize, (page + 1) * pageSize),
+      total: rows.length,
+      matched: sorted.length,
+      page, pageSize, pageCount,
+      groupStats, groupFacets, tagStats,
+      tags: TAG_LIST,
+      filterWarnings,
+      normalizedFilters: { group, tag, discipline },
+      taxonomy: compactTaxonomy,
+      disciplineOptions,
+      sources: SOURCES,
+      integrity,
+      stats: STATS,
+      disclaimer: DISCLAIMER,
+    });
+  }
 
   return Response.json({
     rows: filtered,

@@ -85,9 +85,11 @@ export default function CopilotPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const autoSent = useRef(false);
   const recognitionRef = useRef<{ stop: () => void; start: () => void } | null>(null);
+  const typeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     fetch('/api/status').then((r) => r.json()).then((s) => setMode(s.mode)).catch(() => null);
+    return () => { if (typeTimerRef.current) clearInterval(typeTimerRef.current); };
   }, []);
   // 只滚动消息容器内部，不带动整页跳动
   useEffect(() => {
@@ -112,6 +114,24 @@ export default function CopilotPage() {
         body: JSON.stringify({ query: q, history: messages.filter((m) => m.role === 'user').slice(-4).map((m) => ({ role: 'user', content: m.content })) }),
       });
       if (!res.body) throw new Error('服务端未返回流');
+      // 服务端零人为等待即时产出完整事件；视觉打字节奏由客户端本地队列按帧释放，释放完再置 done
+      let pendingText = '';
+      let streamEnded = false;
+      let serverMode: 'llm' | 'local' | undefined;
+      const timer = setInterval(() => {
+        if (pendingText) {
+          const part = pendingText.slice(0, 18);
+          pendingText = pendingText.slice(18);
+          patch((t) => ({ ...t, content: t.content + part }));
+        }
+        if (streamEnded && !pendingText) {
+          clearInterval(timer);
+          if (typeTimerRef.current === timer) typeTimerRef.current = null;
+          patch((t) => ({ ...t, mode: serverMode, done: true }));
+          setBusy(false);
+        }
+      }, 24);
+      typeTimerRef.current = timer;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
@@ -127,19 +147,21 @@ export default function CopilotPage() {
             const e = JSON.parse(line.slice(5).trim()) as StreamEvent;
             if (e.type === 'step') patch((t) => ({ ...t, steps: [...t.steps, { agent: e.agent, stage: e.stage, text: e.text }] }));
             else if (e.type === 'tool') patch((t) => ({ ...t, tools: [...t.tools, { name: e.name, label: e.label, args: e.args, summary: e.summary }] }));
-            else if (e.type === 'delta') patch((t) => ({ ...t, content: t.content + e.text }));
+            else if (e.type === 'delta') pendingText += e.text;
             else if (e.type === 'card') patch((t) => ({ ...t, cards: [...t.cards, e.card] }));
             else if (e.type === 'citations') patch((t) => ({ ...t, citations: e.items }));
             else if (e.type === 'safety') patch((t) => ({ ...t, safety: [...t.safety, { level: e.level, text: e.text }] }));
-            else if (e.type === 'error') patch((t) => ({ ...t, error: e.message }));
-            else if (e.type === 'done') patch((t) => ({ ...t, mode: e.mode, done: true }));
+            else if (e.type === 'error') { pendingText = ''; patch((t) => ({ ...t, error: e.message })); }
+            else if (e.type === 'done') serverMode = e.mode;
           } catch { /* 忽略心跳/不完整帧 */ }
         }
       }
-      patch((t) => ({ ...t, done: true }));
+      streamEnded = true;
     } catch (err) {
+      if (typeTimerRef.current) { clearInterval(typeTimerRef.current); typeTimerRef.current = null; }
       patch((t) => ({ ...t, error: (err as Error).message, done: true }));
-    } finally { setBusy(false); }
+      setBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -186,7 +208,7 @@ export default function CopilotPage() {
           </div>
           <div className="flex items-center gap-2">
             <Badge tone={mode === 'llm' ? 'green' : 'amber'}><Cpu size={11} />{mode === 'llm' ? '大模型 Agent' : '本地确定性引擎'}</Badge>
-            <button className="btn-ghost !px-2.5 !py-1.5 !text-xs" onClick={() => { setMessages([]); setWarn(''); }}><RotateCcw size={13} /> 清空</button>
+            <button className="btn-ghost !px-2.5 !py-1.5 !text-xs" onClick={() => { if (typeTimerRef.current) { clearInterval(typeTimerRef.current); typeTimerRef.current = null; } setMessages([]); setWarn(''); setBusy(false); }}><RotateCcw size={13} /> 清空</button>
           </div>
         </div>
 

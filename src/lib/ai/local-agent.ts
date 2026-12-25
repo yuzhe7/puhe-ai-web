@@ -10,7 +10,6 @@ import { routeIntent, runTool } from './tools';
 import { guardInput, verifyGrounding, confidenceOf, FALLBACK_ANSWER } from './safety';
 import type { StreamEvent } from '../types';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function composeAnswer(query: string, toolOutputs: { name: string; content: string }[], evidence: string): string {
   const joined = toolOutputs.map((o) => o.content).join('\n');
@@ -116,7 +115,6 @@ export async function* runLocalAgent(
   const q = guard.cleaned;
 
   yield { type: 'step', agent: '规划智能体', stage: '意图解析', text: '拆解问题 → 编排「宏观 / 中观 / 微观」工具链' };
-  await sleep(120);
 
   const plan = routeIntent(q);
   yield { type: 'step', agent: '规划智能体', stage: '任务编排', text: `已规划 ${plan.length} 步：${plan.map((p) => p.name).join(' → ')}` };
@@ -126,7 +124,6 @@ export async function* runLocalAgent(
   if (hits.length) {
     yield { type: 'citations', items: hits.map((h) => ({ source: h.source, title: h.title, snippet: h.text.slice(0, 140) })) };
   }
-  await sleep(100);
 
   const outputs: { name: string; content: string }[] = [];
   for (const step of plan) {
@@ -135,7 +132,6 @@ export async function* runLocalAgent(
     outputs.push({ name: step.name, content: out.content });
     yield { type: 'tool', name: step.name, label: step.name, args: step.args, summary: out.summary };
     if (out.card) yield { type: 'card', card: out.card };
-    await sleep(90);
   }
 
   yield { type: 'step', agent: '诊断智能体', stage: '交叉校验', text: `已执行 ${plan.length} 次工具调用，正在做证据一致性与数值溯源校验` };
@@ -143,12 +139,10 @@ export async function* runLocalAgent(
   const answer = composeAnswer(q, outputs, evidence);
   const check = verifyGrounding(answer, evidence);
   yield { type: 'safety', level: check.level, text: check.text };
-  await sleep(80);
 
   yield { type: 'step', agent: '报告智能体', stage: '流式生成', text: `置信度 ${confidenceOf(hits.length, plan.length)}%，开始逐段输出结论` };
   for (let i = 0; i < answer.length; i += 9) {
     yield { type: 'delta', text: answer.slice(i, i + 9) };
-    await sleep(9);
   }
   yield { type: 'done', mode: 'local' };
 }

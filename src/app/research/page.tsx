@@ -33,13 +33,17 @@ export default function ResearchPage() {
   const [query, setQuery] = useState(TOPICS[0]);
   const [s, setS] = useState<State>(EMPTY());
   const abortRef = useRef<AbortController | null>(null);
+  const typeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const patch = (fn: (p: State) => State) => setS((p) => fn(p));
+
+  const clearTimer = () => { if (typeTimerRef.current) { clearInterval(typeTimerRef.current); typeTimerRef.current = null; } };
 
   const run = async (q: string) => {
     const text = q.trim();
     if (!text || s.running) return;
     abortRef.current?.abort();
+    clearTimer();
     const controller = new AbortController();
     abortRef.current = controller;
     setS({ ...EMPTY(), running: true });
@@ -49,6 +53,24 @@ export default function ResearchPage() {
         body: JSON.stringify({ query: text }), signal: controller.signal,
       });
       if (!res.body) throw new Error('服务端未返回研究流');
+      // 服务端即时完成取证与简报事件流；客户端按帧释放简报文字，释放完再置 done/running=false
+      let pendingReport = '';
+      let streamEnded = false;
+      let doneInfo: Done | null = null;
+      const timer = setInterval(() => {
+        if (pendingReport) {
+          const part = pendingReport.slice(0, 28);
+          pendingReport = pendingReport.slice(28);
+          patch((p) => ({ ...p, report: p.report + part }));
+        }
+        if (streamEnded && !pendingReport) {
+          clearInterval(timer);
+          if (typeTimerRef.current === timer) typeTimerRef.current = null;
+          const d = doneInfo;
+          patch((p) => ({ ...p, ...(d ? { done: d } : {}), running: false }));
+        }
+      }, 24);
+      typeTimerRef.current = timer;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
@@ -68,16 +90,16 @@ export default function ResearchPage() {
             else if (e.type === 'tool') patch((p) => ({ ...p, tools: [...p.tools, e] }));
             else if (e.type === 'finding') patch((p) => ({ ...p, findings: [...p.findings, e] }));
             else if (e.type === 'crosscheck') patch((p) => ({ ...p, crosscheck: { text: e.text, uniqueSources: e.uniqueSources, duplicates: e.duplicates } }));
-            else if (e.type === 'delta') patch((p) => ({ ...p, report: p.report + e.text }));
-            else if (e.type === 'error') patch((p) => ({ ...p, error: e.message }));
-            else if (e.type === 'done') patch((p) => ({ ...p, done: { confidence: e.confidence, sources: e.sources, toolCalls: e.toolCalls, durationMs: e.durationMs, mode: e.mode }, running: false }));
+            else if (e.type === 'delta') pendingReport += e.text;
+            else if (e.type === 'error') { pendingReport = ''; patch((p) => ({ ...p, error: e.message })); }
+            else if (e.type === 'done') doneInfo = { confidence: e.confidence, sources: e.sources, toolCalls: e.toolCalls, durationMs: e.durationMs, mode: e.mode };
           } catch { /* 忽略心跳行 */ }
         }
       }
+      streamEnded = true;
     } catch (err) {
+      clearTimer();
       if ((err as Error).name !== 'AbortError') patch((p) => ({ ...p, error: (err as Error).message, running: false }));
-    } finally {
-      patch((p) => ({ ...p, running: false }));
     }
   };
 
@@ -120,7 +142,7 @@ export default function ResearchPage() {
               <button onClick={() => void run(query)} disabled={s.running || !query.trim()} className="btn-primary !px-5">
                 {s.running ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} 开始研究
               </button>
-              <button onClick={() => { abortRef.current?.abort(); setS(EMPTY()); }} className="btn-ghost !px-3" title="重置"><RotateCcw size={15} /></button>
+              <button onClick={() => { abortRef.current?.abort(); clearTimer(); setS(EMPTY()); }} className="btn-ghost !px-3" title="重置"><RotateCcw size={15} /></button>
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">

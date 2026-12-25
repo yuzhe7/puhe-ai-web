@@ -13,10 +13,14 @@ import type { RagChunk, RagHit } from './types';
 
 let corpus: RagChunk[] | null = null;
 let idf: Map<string, number> | null = null;
-let vectors: Map<string, number>[] | null = null;
+// 倒排索引：词项 -> [(文档下标, 权重)]，避免每次查询遍历全部文档 Map 做交集
+let postings: Map<string, Array<[number, number]>> | null = null;
+let docNorms: number[] = [];
+let docDerived: boolean[] = [];
+let bonusTitles: string[] = [];
 
-/** 全局内存语料上限：防止反复上传导致无界内存增长（多实例部署需外置向量库） */
-export const CORPUS_LIMIT = 2000;
+/** 全局内存语料上限：倒排索引内存占用远低于逐文档 Map 向量，上限从 2,000 扩到 200,000 */
+export const CORPUS_LIMIT = 200_000;
 
 function tokenize(text: string): string[] {
   const tokens: string[] = [];
@@ -30,8 +34,26 @@ function tokenize(text: string): string[] {
   return tokens;
 }
 
+function addToIndex(v: Map<string, number>, c: RagChunk) {
+  const idx = docNorms.length;
+  // 范数求值顺序与原 cosineSparse 的 reduce 完全一致
+  const norm = Math.sqrt(Array.from(v.values()).reduce((s, x) => s + x * x, 0));
+  docNorms.push(norm);
+  docDerived.push(isDerivedMajorChunk(c));
+  bonusTitles.push(c.title.replace(/\s·.*/, ''));
+  v.forEach((val, t) => {
+    let list = postings!.get(t);
+    if (!list) { list = []; postings!.set(t, list); }
+    list.push([idx, val]);
+  });
+}
+
 function buildIndex() {
   corpus = buildRagCorpus();
+  postings = new Map();
+  docNorms = [];
+  docDerived = [];
+  bonusTitles = [];
   const df = new Map<string, number>();
   const tokVectors = corpus.map((c) => {
     const tf = new Map<string, number>();
@@ -41,10 +63,10 @@ function buildIndex() {
   });
   idf = new Map<string, number>();
   df.forEach((n, t) => idf!.set(t, Math.log((corpus!.length + 1) / (n + 1)) + 1));
-  vectors = tokVectors.map((tf) => {
+  tokVectors.forEach((tf, i) => {
     const v = new Map<string, number>();
     tf.forEach((n, t) => v.set(t, (1 + Math.log(n)) * (idf!.get(t) || 1)));
-    return v;
+    addToIndex(v, corpus![i]);
   });
 }
 
@@ -57,24 +79,18 @@ function vectorize(text: string): Map<string, number> {
   return v;
 }
 
-function cosineSparse(a: Map<string, number>, b: Map<string, number>): number {
-  let dot = 0;
-  a.forEach((v, k) => { const bv = b.get(k); if (bv) dot += v * bv; });
-  const norm = (m: Map<string, number>) => Math.sqrt(Array.from(m.values()).reduce((s, v) => s + v * v, 0));
-  const denom = norm(a) * norm(b);
-  return denom ? dot / denom : 0;
-}
+const ALIAS_PAIRS: Array<[string, string, string]> = [
+  ...knowledgePoints.flatMap((k) => k.aliases.map((a): [string, string, string] => [a, k.name, a.toLowerCase()])),
+  ...skills.flatMap((s) => s.aliases.map((a): [string, string, string] => [a, s.name, a.toLowerCase()])),
+];
 
 /** 查询扩展：把产业侧口语化表述映射到教育侧术语（跨域语义对齐词典） */
 export function expandQuery(query: string): string {
   const extra: string[] = [];
-  const aliasPairs: [string, string][] = [
-    ...knowledgePoints.flatMap((k) => k.aliases.map((a): [string, string] => [a, k.name])),
-    ...skills.flatMap((s) => s.aliases.map((a): [string, string] => [a, s.name])),
-  ];
-  aliasPairs.forEach(([alias, canonical]) => {
-    if (query.includes(alias) || query.toLowerCase().includes(alias.toLowerCase())) extra.push(canonical);
-  });
+  const qLower = query.toLowerCase();
+  for (const [alias, canonical, aliasLower] of ALIAS_PAIRS) {
+    if (query.includes(alias) || qLower.includes(aliasLower)) extra.push(canonical);
+  }
   return extra.length ? `${query} ${extra.join(' ')}` : query;
 }
 
@@ -85,17 +101,32 @@ function isDerivedMajorChunk(c: RagChunk): boolean {
 }
 
 export function retrieve(query: string, topK = 5, opts?: { includeDerived?: boolean }): RagHit[] {
-  if (!corpus || !vectors) buildIndex();
+  if (!corpus || !postings) buildIndex();
   const q = vectorize(expandQuery(query));
-  // 默认只检索 62 个精选专业培养方案、课程库、JD、政策与用户文档；821 个目录推算专业默认剔除以防语义噪声（如问 CS 召回「密码科学与技术」）
-  const includeDerived = opts?.includeDerived === true;
-  const scored = corpus!.map((c, i) => {
-    if (!includeDerived && isDerivedMajorChunk(c)) return { ...c, score: 0 };
-    let score = cosineSparse(q, vectors![i]);
-    if (c.title.includes(query) || query.includes(c.title.replace(/\s·.*/, ''))) score += 0.08;
-    return { ...c, score: +score.toFixed(4) };
+  // 点积按查询向量的 Map 插入顺序逐项累加（与原版 cosineSparse 的 a.forEach 顺序完全一致），保证 IEEE-754 浮点和逐位相等
+  const dots = new Float64Array(corpus!.length);
+  q.forEach((qv, k) => {
+    const list = postings!.get(k);
+    if (!list) return;
+    for (let j = 0; j < list.length; j += 1) {
+      const pair = list[j];
+      if (pair[1]) dots[pair[0]] += qv * pair[1];
+    }
   });
-  const hits = scored.sort((a, b) => b.score - a.score).filter((h) => h.score > 0.01).slice(0, topK);
+  const qNorm = Math.sqrt(Array.from(q.values()).reduce((s, v) => s + v * v, 0));
+  // 默认只检索 62 个精选专业培养方案、课程库、JD、政策与用户文档；821 个目录推算专业默认剔除以防语义噪声
+  const includeDerived = opts?.includeDerived === true;
+  const scored: RagHit[] = [];
+  for (let i = 0; i < corpus!.length; i += 1) {
+    if (!includeDerived && docDerived[i]) continue; // 原逻辑返回 score: 0，随后被 score > 0.01 过滤
+    const c = corpus![i];
+    const denom = qNorm * docNorms[i];
+    let score = denom ? dots[i] / denom : 0;
+    if (c.title.includes(query) || query.includes(bonusTitles[i])) score += 0.08;
+    const rounded = +score.toFixed(4);
+    if (rounded > 0.01) scored.push({ ...c, score: rounded });
+  }
+  const hits = scored.sort((a, b) => b.score - a.score).slice(0, topK);
   // 输出侧二次净化：即便历史语料被污染，注入片段也无法进入大模型上下文
   return hits.map((h) => {
     const clean = sanitizeUntrustedText(h.text);
@@ -105,7 +136,7 @@ export function retrieve(query: string, topK = 5, opts?: { includeDerived?: bool
 
 /** 用户上传文档实时切片入库（多模态采集 → 知识库） */
 export function ingestDocument(title: string, text: string, sourceType: RagChunk['sourceType'] = '用户上传'): number {
-  if (!corpus || !vectors || !idf) buildIndex();
+  if (!corpus || !postings || !idf) buildIndex();
   // 兜底净化：任何调用方直接传入的原始文本都先清除指令型片段
   const safeText = sanitizeUntrustedText(text);
   const sentences = safeText.split(/(?<=[。；！？\n])|(?<=[.!?])\s+/).filter((s) => s.trim().length > 4 && !hasInjection(s));
@@ -127,7 +158,7 @@ export function ingestDocument(title: string, text: string, sourceType: RagChunk
   accepted.forEach((c) => {
     const v = vectorize(`${c.title} ${c.text}`);
     corpus!.push(c);
-    vectors!.push(v);
+    addToIndex(v, c);
   });
   return accepted.length;
 }

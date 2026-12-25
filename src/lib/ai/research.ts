@@ -12,7 +12,6 @@ import { runTool } from './tools';
 import { guardInput } from './safety';
 import { getLlmConfig, llmComplete } from './llm';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const clamp = (n: number, min = 0, max = 100) => Math.max(min, Math.min(max, n));
 
 export interface ResearchSource { source: string; title: string; snippet: string; score: number }
@@ -73,7 +72,6 @@ export async function* runResearch(rawQuery: string): AsyncGenerator<ResearchEve
   const sub = decompose(query);
   const questions = sub.map((s) => s.questions[0]);
   yield { type: 'plan', questions };
-  await sleep(160);
 
   const allSources: ResearchSource[] = [];
   let toolCalls = 0;
@@ -85,7 +83,6 @@ export async function* runResearch(rawQuery: string): AsyncGenerator<ResearchEve
     const citationStart = allSources.length;
     hits.forEach((h) => allSources.push(h));
     yield { type: 'evidence', index: i, question: q, items: hits };
-    await sleep(120);
 
     for (const step of plan) {
       const out = runTool(step.name, step.args);
@@ -96,7 +93,6 @@ export async function* runResearch(rawQuery: string): AsyncGenerator<ResearchEve
       const confidence = clamp(Math.round(scoreOf(hits) * 0.6 + (out.content.length > 120 ? 34 : 20)));
       const summary = `${lines.join('；')}${lines.length ? '。' : ''}${out.summary}。`;
       yield { type: 'finding', index: i, question: q, summary, confidence, citations };
-      await sleep(110);
     }
   }
 
@@ -106,7 +102,6 @@ export async function* runResearch(rawQuery: string): AsyncGenerator<ResearchEve
   const duplicates = allSources.length - uniq.size;
   yield { type: 'phase', key: 'verify', label: '③ 交叉验证', text: `对 ${allSources.length} 条证据做来源去重与一致性校验，保留 ${uniq.size} 个独立来源`, progress: 84 };
   yield { type: 'crosscheck', text: `${duplicates} 条重复片段已合并；数值结论均由确定性算法工具返回，未经模型改写`, uniqueSources: uniq.size, duplicates };
-  await sleep(140);
 
   const sourceList = Array.from(uniq.values());
   const evidenceText = sourceList.map((s, k) => `[${k + 1}] ${s.title}（${s.source}）\n${s.snippet}`).join('\n\n');
@@ -149,7 +144,6 @@ export async function* runResearch(rawQuery: string): AsyncGenerator<ResearchEve
   const mode: 'llm' | 'local' = usedLlm ? 'llm' : 'local';
   for (let i = 0; i < report.length; i += 14) {
     yield { type: 'delta', text: report.slice(i, i + 14) };
-    await sleep(10);
   }
   const avgConfidence = clamp(Math.round(scoreOf(allSources.slice(0, 8)) * .55 + Math.min(30, toolCalls * 7) + 18));
   yield { type: 'done', confidence: avgConfidence, sources: uniq.size, toolCalls, durationMs: Date.now() - started, mode };

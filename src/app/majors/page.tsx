@@ -39,6 +39,7 @@ interface DisciplineOption {
 }
 interface Catalog {
   rows: MajorRow[]; total: number; matched: number;
+  page?: number; pageSize?: number; pageCount?: number;
   groupStats: { name: string; count: number }[];
   /** 分面计数：已按当前搜索 / 标签 / 学科条件重算（排除来源分类自身），供分类 chips 使用 */
   groupFacets: { name: string; count: number }[];
@@ -56,6 +57,8 @@ interface Catalog {
   disclaimer: string;
 }
 
+const PAGE_SIZE = 24;
+
 const TAG_TONE: Record<string, 'blue' | 'green' | 'amber' | 'red' | 'gray' | 'orange'> = {
   '2025新增': 'blue', '绿牌': 'green', '热度TOP': 'orange', '布点增长': 'blue',
   '十大热门': 'amber', '就业预警': 'red', '试点基础': 'gray', '目录补录': 'blue', '目录推算': 'gray',
@@ -64,7 +67,7 @@ const TAG_TONE: Record<string, 'blue' | 'green' | 'amber' | 'red' | 'gray' | 'or
 type SortKey = 'heat' | 'name' | 'risk';
 interface FilterState { q: string; group: string; tag: string; discipline: string; sort?: SortKey }
 
-/** 地址栏与 API 共用同一套参数构造，避免两处逻辑漂移；sort 仅用于地址栏 */
+/** 地址栏与 API 共用同一套参数构造，避免两处逻辑漂移 */
 function buildFilterParams(s: FilterState, includeSort: boolean): URLSearchParams {
   const p = new URLSearchParams();
   if (s.q) p.set('q', s.q);
@@ -116,7 +119,11 @@ export default function MajorsPage() {
     const controller = new AbortController();
     const t = setTimeout(() => {
       setLoading(true);
-      const params = buildFilterParams({ q, group, tag, discipline }, false);
+      const params = buildFilterParams({ q, group, tag, discipline, sort }, true);
+      params.set('page', String(page));
+      params.set('pageSize', String(PAGE_SIZE));
+      if (tier) params.set('tier', tier);
+      if (onlySchool) params.set('onlySchool', '1');
       fetch(`/api/majors?${params.toString()}`, { signal: controller.signal })
         .then(async (r) => {
           if (!r.ok) {
@@ -154,22 +161,12 @@ export default function MajorsPage() {
     }, 220);
     // 取消未完成的旧请求，避免快速输入时旧响应覆盖新结果
     return () => { clearTimeout(t); controller.abort(); };
-  }, [q, group, tag, discipline, retryKey]);
+  }, [q, group, tag, discipline, sort, tier, onlySchool, page, retryKey]);
 
-  const rows = useMemo(() => {
-    if (!data) return [];
-    const out = data.rows.filter((r) => (!tier || r.tier === tier) && (!onlySchool || r.isSchool));
-    const tierFirst = (a: MajorRow, b: MajorRow) => Number(b.isSchool) - Number(a.isSchool) || (a.tier === '精选样本' ? 0 : 1) - (b.tier === '精选样本' ? 0 : 1);
-    if (sort === 'heat') out.sort((a, b) => tierFirst(a, b) || b.heat - a.heat || a.name.localeCompare(b.name, 'zh-CN'));
-    if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
-    void onlySchool;
-    if (sort === 'risk') out.sort((a, b) => tierFirst(a, b) || (b.topRisk?.score ?? 0) - (a.topRisk?.score ?? 0));
-    return out;
-  }, [data, sort, tier, onlySchool]);
-
-  const PAGE_SIZE = 24;
-  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  // 筛选、排序与分页均在服务端完成；data.rows 即当前页数据，避免客户端二次过滤漏排或分页错位
+  const rows = useMemo(() => (data ? data.rows : []), [data]);
+  const pageCount = data?.pageCount ?? 1;
+  const pageRows = rows;
   const hasFilter = Boolean(q || tag || group || discipline || tier || onlySchool);
   const clearFilters = () => { setQ(''); setTag(''); setGroup(''); setDiscipline(''); setTier(''); setOnlySchool(false); setPage(0); };
   useEffect(() => { setPage(0); }, [q, group, tag, discipline, tier, sort, onlySchool]);
@@ -368,7 +365,7 @@ export default function MajorsPage() {
                 <div className="mt-1 text-[10px] leading-relaxed text-ink-400">{cat.description}</div>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {cat.majors.slice(0, 5).map((m) => <span key={m.name} className="chip border-ink-200 bg-surface px-1.5 py-0.5 text-[9.5px] text-ink-600">{m.name}</span>)}
-                  {cat.majors.length > 5 && <span className="chip border-ink-200 bg-surface px-1.5 py-0.5 text-[9.5px] text-ink-400">+{cat.majors.length - 5}</span>}
+                  {cat.count > 5 && <span className="chip border-ink-200 bg-surface px-1.5 py-0.5 text-[9.5px] text-ink-400">+{cat.count - 5}</span>}
                 </div>
                 <div className="mono-num mt-2 text-[9.5px] text-ink-500">{cat.summary}</div>
               </button>
@@ -412,8 +409,8 @@ export default function MajorsPage() {
       <div>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-[13px] font-semibold text-ink-900">专业清单</span>
-          <Badge tone="blue">{rows.length} 个</Badge>
-          {rows.length > PAGE_SIZE && <span className="text-[10.5px] text-ink-400">第 {page + 1} / {pageCount} 页</span>}
+          <Badge tone="blue">{data?.matched ?? 0} 个</Badge>
+          {(data?.matched ?? 0) > PAGE_SIZE && <span className="text-[10.5px] text-ink-400">第 {page + 1} / {pageCount} 页</span>}
           {loading && <span className="text-[10.5px] text-ink-400">检索中…</span>}
         </div>
         {error ? <Empty text={`数据获取失败：${error}（请点击上方「重试」）`} /> : !data ? <Loading /> : !rows.length ? <Empty text="没有匹配的专业，试试清空筛选条件" /> : (
