@@ -24,22 +24,24 @@ HEADER_ALIASES = {
     "count": ["招聘人数", "招录人数", "计划人数", "招考人数", "招聘数量", "人数", "计划招录人数"],
 }
 
+NORM_ALIASES = [(k, [norm(x) for x in names]) for k, names in HEADER_ALIASES.items()]
+
 def match_col(h):
     n = norm(h)
     if not n:
         return None
-    for k, names in HEADER_ALIASES.items():
-        if n in [norm(x) for x in names]:
+    for k, names in NORM_ALIASES:
+        if n in names:
             return k
-    for k, names in HEADER_ALIASES.items():
-        for x in names:
-            nx = norm(x)
+    for k, names in NORM_ALIASES:
+        for nx in names:
             if len(nx) >= 3 and nx in n:
                 return k
     return None
 
-def main():
-    wb = openpyxl.load_workbook(sys.argv[1], read_only=False, data_only=True)
+def parse_xlsx(source):
+    """Parse an xlsx path or binary file-like object; returns {"rows": [...]}."""
+    wb = openpyxl.load_workbook(source, read_only=False, data_only=True)
     rows_out = []
     for ws in wb.worksheets:
         grid = []
@@ -130,7 +132,12 @@ def main():
                 "catHint": p_cat,
                 "natureHint": get("nature"),
             })
-    print(json.dumps({"rows": rows_out[:15000]}, ensure_ascii=False))
+    return {"rows": rows_out[:15000]}
+
+
+def main():
+    print(json.dumps(parse_xlsx(sys.argv[1]), ensure_ascii=False))
+
 
 if __name__ == "__main__":
     main()

@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
     } else {
       payload = await req.json();
     }
-    const r = importJobsFromInput(payload);
+    const r = await importJobsFromInput(payload);
     return Response.json({ ok: true, ...r, batches: listImportedBatches() });
   } catch (e) {
     return Response.json({ error: (e as Error)?.message || '导入失败' }, { status: 400 });

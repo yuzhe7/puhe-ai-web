@@ -87,11 +87,8 @@ def para(doc, text, size=10, color=(30, 41, 59), bold=False):
     set_font(r, size, bold, color)
     return p
 
-def main():
-    with open(sys.argv[1], "r", encoding="utf-8") as f:
-        d = json.load(f)
-    out_path = sys.argv[2]
-
+def build_docx(d, out_path):
+    """Build the prescription into a file path or a binary file-like object (e.g. BytesIO)."""
     doc = Document()
     sec = doc.sections[0]
     sec.page_width = Cm(21)
@@ -173,6 +170,13 @@ def main():
         para(doc, f"{i}. {dis}", size=8.5, color=(71, 85, 105))
 
     doc.save(out_path)
+
+
+def main():
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        d = json.load(f)
+    build_docx(d, sys.argv[2])
+
 
 if __name__ == "__main__":
     main()

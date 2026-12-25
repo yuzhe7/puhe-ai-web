@@ -5,8 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { parseJobsXlsxBuffer } from './py-worker';
 
 export interface ImportedJobRecord {
   batchId: string;
@@ -33,13 +32,22 @@ export interface ImportedBatchSummary {
 const DATA_DIR = path.join(process.cwd(), 'data');
 const FILE = path.join(DATA_DIR, 'imported-jobs.json');
 
+let allCache: ImportedJobRecord[] | null = null;
+let allStamp = '';
+
 function readAll(): ImportedJobRecord[] {
   try {
-    if (!fs.existsSync(FILE)) return [];
+    const st = fs.statSync(FILE);
+    const stamp = `${st.mtimeMs}:${st.size}`;
+    if (allCache && allStamp === stamp) return allCache;
     const d = JSON.parse(fs.readFileSync(FILE, 'utf-8'));
-    return Array.isArray(d) ? (d as ImportedJobRecord[]) : [];
+    allCache = Array.isArray(d) ? (d as ImportedJobRecord[]) : [];
+    allStamp = stamp;
+    return allCache;
   } catch {
-    return [];
+    allCache = [];
+    allStamp = '';
+    return allCache;
   }
 }
 
@@ -48,6 +56,11 @@ function writeAll(rows: ImportedJobRecord[]) {
   const tmp = `${FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(rows), 'utf-8');
   fs.renameSync(tmp, FILE);
+  allCache = rows;
+  try {
+    const st = fs.statSync(FILE);
+    allStamp = `${st.mtimeMs}:${st.size}`;
+  } catch { allStamp = ''; }
 }
 
 /** RFC4180 轻量 CSV 解析（支持双引号包裹与字段内换行） */
@@ -130,7 +143,7 @@ function rowsFromCsvText(csvText: string): { row: string[]; catHint: string; nat
   return out.filter((x) => x.row[5]);
 }
 
-export function importJobsFromInput(input: { sourceName: string; year: number; region?: string; noticeUrl?: string; csvText?: string; base64Xlsx?: string }): { batch: ImportedBatchSummary; added: number; skipped: number; replaced: number } {
+export async function importJobsFromInput(input: { sourceName: string; year: number; region?: string; noticeUrl?: string; csvText?: string; base64Xlsx?: string }): Promise<{ batch: ImportedBatchSummary; added: number; skipped: number; replaced: number }> {
   const sourceName = String(input.sourceName || '外部公开职位表').slice(0, 60);
   const year = Math.round(Number(input.year) || new Date().getFullYear());
   if (year < 2015 || year > 2035) throw new Error('年份须在 2015–2035 之间');
@@ -141,18 +154,8 @@ export function importJobsFromInput(input: { sourceName: string; year: number; r
   if (input.base64Xlsx) {
     const buf = Buffer.from(input.base64Xlsx.replace(/^data:.*?;base64,/, ''), 'base64');
     if (buf.length > 8 * 1024 * 1024) throw new Error('xlsx 文件超过 8MB 上限');
-    const tmp = path.join(os.tmpdir(), `puhe-jobs-${Date.now()}.xlsx`);
-    fs.writeFileSync(tmp, buf);
-    try {
-      const py = process.env.PYTHON_EXE || 'C:/Users/lenovo/.workbuddy/binaries/python/envs/default/Scripts/python.exe';
-      const script = path.join(process.cwd(), 'scripts', 'parse_jobs_xlsx.py');
-      const cmd = fs.existsSync(py) ? py : 'python';
-      const out = execFileSync(cmd, [script, tmp], { encoding: 'utf-8', maxBuffer: 32 * 1024 * 1024, timeout: 60_000 });
-      const parsed = JSON.parse(out) as { rows?: { row: string[]; catHint?: string; natureHint?: string }[] };
-      items = (parsed.rows || []).map((r) => ({ row: r.row.map((x) => String(x ?? '')), catHint: r.catHint || '', natureHint: r.natureHint || '' }));
-    } finally {
-      try { fs.unlinkSync(tmp); } catch { /* ignore */ }
-    }
+    const parsed = await parseJobsXlsxBuffer(buf);
+    items = (parsed.rows || []).map((r) => ({ row: r.row.map((x) => String(x ?? '')), catHint: r.catHint || '', natureHint: r.natureHint || '' }));
     if (!items.length) throw new Error('未在 xlsx 中识别到岗位表表头（需包含「单位名称、所学专业/专业要求、招聘人数」等列）');
   } else if (input.csvText) {
     items = rowsFromCsvText(String(input.csvText).slice(0, 8 * 1024 * 1024));
@@ -185,7 +188,7 @@ export function listImportedBatches(): ImportedBatchSummary[] {
 }
 
 export function listImportedJobRecords(): ImportedJobRecord[] {
-  return readAll();
+  return readAll().slice();
 }
 
 export function deleteImportedBatch(batchId: string) {
