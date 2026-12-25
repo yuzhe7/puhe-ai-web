@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Network, ScanSearch, Bot, Database, FileText,
   GraduationCap, ChevronRight, Sparkles, Menu, X, Cpu, CircleHelp, ExternalLink,
-  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap,
+  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap, ShieldCheck,
 } from 'lucide-react';
 import clsx from 'clsx';
 import TechBackdrop from './TechBackdrop';
@@ -16,6 +16,7 @@ import CommandPalette from './CommandPalette';
 const NAV = [
   { href: '/', label: '总览驾驶舱', icon: LayoutDashboard, desc: '平台全景与核心指标' },
   { href: '/majors', label: '专业目录', icon: BookOpen, desc: '883 个专业 · 来源可追溯', tag: 'NEW' },
+  { href: '/employability', label: '就业证据实验室', icon: ShieldCheck, desc: '护城河 · 技能缺口 · 背包 · 处方单', tag: 'NEW' },
   { href: '/models', label: '模型接入配置', icon: PlugZap, desc: '网页直连大模型 API · 免重启', tag: 'NEW' },
   { href: '/ocr', label: 'OCR 文档解析', icon: ScanSearch, desc: 'Xiaomi-OCR-0 · 图片转 RAG 语料', tag: 'NEW' },
   { href: '/graph', label: '双侧三层图谱', icon: Network, desc: '交互式知识图谱浏览器' },
@@ -32,6 +33,8 @@ const NAV = [
 const TITLES: Record<string, { title: string; sub: string }> = {
   '/': { title: '总览驾驶舱', sub: '高校人才培养 × 产业需求 · AI 驱动的精准匹配' },
   '/majors': { title: '专业目录', sub: '教育部全目录 883 种 · 62 精选样本 + 821 目录推算，口径分层可追溯' },
+  '/employability': { title: '就业证据实验室', sub: '2,371 条统招护城河 · 技能缺口 · 0/1 背包优化 · 方案体检 · 国际对标' },
+  '/employability/prescription': { title: '课程改革处方单', sub: '一页纸交付 · 真实岗位原文溯源 · 支持导出 PDF 与 Word' },
   '/models': { title: '大模型接入配置', sub: '选择服务商 → 填写密钥 → 测试连通性 → 一键启用，配置即时生效' },
   '/ocr': { title: 'Xiaomi-OCR-0 文档解析', sub: '本地 0.8B 文档理解模型 · 图片 → 结构化文本 → 复核入库 RAG' },
   '/graph': { title: '双侧三层知识图谱', sub: '高校供给侧 ↔ 产业需求侧，宏观 / 中观 / 微观纵向贯通' },
@@ -84,7 +87,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* 侧边栏 */}
       <aside className={clsx(
-        'fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-ink-200/70 bg-surface/95 backdrop-blur-xl transition-transform lg:translate-x-0',
+        'no-print fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-ink-200/70 bg-surface/95 backdrop-blur-xl transition-transform lg:translate-x-0',
         open ? 'translate-x-0' : '-translate-x-full',
       )}>
         <div className="flex items-center gap-3 px-5 py-5">
@@ -147,7 +150,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* 主区 */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col lg:pl-[248px]">
-        <header className="sticky top-0 z-20 border-b border-ink-200/70 bg-surface/85 backdrop-blur-xl">
+        <header className="no-print sticky top-0 z-20 border-b border-ink-200/70 bg-surface/85 backdrop-blur-xl">
           <div className="flex h-[68px] items-center gap-3 px-4 sm:px-7">
             <button className="rounded-lg p-2 text-ink-500 hover:bg-ink-100 lg:hidden" onClick={() => setOpen(true)} aria-label="打开菜单"><Menu size={19} /></button>
             <div className="min-w-0 flex-1">
@@ -178,7 +181,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-7 sm:py-7">{children}</main>
 
-        <footer className="border-t border-ink-200/70 bg-surface/70 px-7 py-4 text-[11px] text-ink-400 backdrop-blur-md">
+        <footer className="no-print border-t border-ink-200/70 bg-surface/70 px-7 py-4 text-[11px] text-ink-400 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2"><Activity size={12} className="text-brand-600" /> 谱合产教 · 基于多层知识图谱的高校人才培养与产业需求精准分析平台（AI Native Web 版）</span>
             <span className="flex items-center gap-3">

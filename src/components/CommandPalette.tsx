@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Search, CornerDownLeft, Sparkles, LayoutDashboard, Network, ScanSearch, Bot,
   Database, FileText, SlidersHorizontal, Route, Microscope, GraduationCap,
-  BookOpen, BriefcaseBusiness, ArrowUp, ArrowDown, X, Command, PlugZap,
+  BookOpen, BriefcaseBusiness, ArrowUp, ArrowDown, X, Command, PlugZap, ShieldCheck,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -19,6 +19,8 @@ interface Entities {
 const NAV_CMDS: Cmd[] = [
   { id: 'n1', label: '总览驾驶舱', hint: '平台全景与核心指标', group: '导航', href: '/', icon: <LayoutDashboard size={15} />, keywords: 'home overview 首页 总览' },
   { id: 'n0', label: '专业目录', hint: '883 个专业 · 精选 / 目录推算', group: '导航', href: '/majors', icon: <BookOpen size={15} />, keywords: 'majors 专业 目录 绿牌 新增 热度 推算' },
+  { id: 'n13', label: '就业证据实验室', hint: '护城河 · 技能缺口 · 背包优化 · 方案体检 · 国际对标', group: '导航', href: '/employability', icon: <ShieldCheck size={15} />, keywords: 'moat 护城河 就业 竞争 技能缺口 背包 选课 优化 处方单 培养方案 体检 国际 对标' },
+  { id: 'n14', label: '课程改革处方单（可导出）', hint: '一页纸处方单 · 导出 Word / PDF', group: '导航', href: '/employability/prescription', icon: <FileText size={15} />, keywords: '处方单 prescription 报告 导出 pdf word 课程改革' },
   { id: 'n2', label: '双侧三层图谱', hint: '交互式知识图谱浏览器', group: '导航', href: '/graph', icon: <Network size={15} />, keywords: 'graph 图谱 节点 关系' },
   { id: 'n3', label: '三维诊断工作台', hint: '宏观 / 中观 / 微观', group: '导航', href: '/diagnosis', icon: <ScanSearch size={15} />, keywords: 'diagnosis 诊断 同质化 偏差 缺口' },
   { id: 'n4', label: 'AI 诊断 Copilot', hint: '多 Agent 流式对话', group: '导航', href: '/copilot', icon: <Bot size={15} />, keywords: 'chat agent copilot 问答' },

@@ -468,7 +468,8 @@ export default function MajorsPage() {
                         <Link href={`/majors/library?q=${encodeURIComponent(m.code)}`} className="btn-ghost !px-2 !py-1.5 !text-[10px]"><BriefcaseBusiness size={11} /> 统招</Link>
                       </>
                     )}
-                    <button onClick={() => setExpanded(open ? null : m.name)} className="btn-ghost ml-auto !px-2 !py-1.5 !text-[10px]">{open ? '收起' : '详情'}</button>
+                    <Link href={`/employability/prescription?major=${encodeURIComponent(m.code)}`} title="生成本专业一页纸课程改革处方单（可导出 Word / PDF）" className="btn-ghost ml-auto !px-2 !py-1.5 !text-[10px] text-brand-700">处方单</Link>
+                    <button onClick={() => setExpanded(open ? null : m.name)} className="btn-ghost !px-2 !py-1.5 !text-[10px]">{open ? '收起' : '详情'}</button>
                   </div>
                   {open && (
                     <div className="mt-3 animate-fade-up rounded-xl border border-brand-100 bg-brand-50/50 p-3">
