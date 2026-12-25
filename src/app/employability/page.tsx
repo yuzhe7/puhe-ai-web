@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  ShieldCheck, Compass, Grid3X3, Calculator, FileSearch, Globe2, Sparkles,
+  ShieldCheck, Compass, Grid3X3, Calculator, FileSearch, Globe2,
   ArrowRight, ExternalLink, Printer, AlertTriangle, CheckCircle2, XCircle, RefreshCw, Layers,
   UserCheck, TrendingUp, ShieldAlert, Calculator as CalcIcon, BookOpenCheck, Microscope,
 } from 'lucide-react';
@@ -241,35 +241,31 @@ export default function EmployabilityPage() {
   );
 
   return (
-    <div className="space-y-4">
-      {/* 顶部导航与口径说明 */}
-      <Card className="relative overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="blue"><Sparkles size={11} /> 就业证据实验室</Badge>
-              <Badge tone="green">公开证据 · 2,371 条统招</Badge>
-              <Badge tone="amber">改革模拟 · 本地确定性算法</Badge>
-            </div>
-            <h2 className="mt-2 text-[20px] font-bold tracking-tight text-ink-900">从「抢同一批岗位」算护城河，到一张能下载的课程改革处方单</h2>
-            <p className="mt-1.5 max-w-4xl text-[12px] leading-relaxed text-ink-500">
-              公开证据与改革模拟严格分栏：护城河、资格门槛与岗位原文取自 2,371 条石家庄统招公告（本科段代码 + 专业类代码解析）；技能缺口、背包与体检使用演示岗位库与确定性算法，所有结论可追溯。
-            </p>
-          </div>
-          <Link href={prescriptionHref} className="btn-primary !px-4 !py-2.5 !text-xs">
-            <Printer size={14} /> 生成当前专业改革处方单
-          </Link>
+    <div className="mx-auto max-w-[1440px] space-y-4">
+      {/* 去盒页头 + 下划线选项卡，减少纵向占位 */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pt-0.5">
+        <div className="min-w-0">
+          <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-ink-900">从「抢同一批岗位」算护城河，到一张能下载的课程改革处方单</h2>
+          <p className="mt-1 max-w-4xl text-[12px] leading-relaxed text-ink-500">
+            护城河、资格门槛与岗位原文取自 2,371 条石家庄统招公告；技能缺口、背包与体检使用演示岗位库与确定性算法。公开证据与改革模拟严格分栏，结论可追溯。
+          </p>
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
-          {TABS.map((t) => (
-            <button key={t.key} onClick={() => setTab(t.key)}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition-all ${tab === t.key ? 'border-brand-300 bg-brand-600 text-white shadow-sm' : 'border-ink-200 bg-surface text-ink-600 hover:border-brand-200 hover:text-brand-700'}`}>
-              {t.icon}<span className="font-medium">{t.label}</span>
-              <span className={`hidden text-[10px] xl:inline ${tab === t.key ? 'text-white/75' : 'text-ink-400'}`}>· {t.sub}</span>
-            </button>
-          ))}
-        </div>
-      </Card>
+        <Link href={prescriptionHref} className="btn-primary">
+          <Printer size={14} /> 生成当前专业改革处方单
+        </Link>
+      </div>
+      <div className="flex flex-wrap gap-x-1 gap-y-0 border-b border-ink-200/80">
+        {TABS.map((t) => (
+          <button key={t.key} onClick={() => setTab(t.key)} title={t.sub}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs transition-colors ${
+              tab === t.key
+                ? 'border-brand-600 font-semibold text-brand-600'
+                : 'border-transparent font-medium text-ink-500 hover:text-ink-900'
+            }`}>
+            {t.icon}<span>{t.label}</span>
+          </button>
+        ))}
+      </div>
 
       {bootErr && <Card><Empty text={`基础数据加载失败：${bootErr}（请刷新重试）`} /></Card>}
 

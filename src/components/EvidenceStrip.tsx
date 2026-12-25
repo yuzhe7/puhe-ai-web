@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { ArrowRight, Database, ShieldCheck } from 'lucide-react';
-import { Badge } from '@/components/ui';
 
 /**
  * 公开证据层规模带
@@ -18,27 +17,29 @@ const ITEMS = [
 
 export default function EvidenceStrip({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="card relative overflow-hidden p-4">
+    <section className="card px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12.5px] font-semibold text-ink-900">公开证据层 · 全量离线接入</span>
-          <Badge tone="green"><ShieldCheck size={10} /> 与上方演示估算分层，不混算</Badge>
-          {!compact && <span className="text-[10.5px] text-ink-400">另有 160 条 TryHired 职业前景、16 条显式岗位对标、12 词技能释义</span>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-[12.5px] font-semibold text-ink-900">公开证据层</span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600"><ShieldCheck size={12} /> 全量离线接入 · 与演示估算分层不混算</span>
+          {!compact && <span className="text-[11px] text-ink-400">另有 160 条 TryHired 职业前景、16 条显式岗位对标、12 词技能释义</span>}
         </div>
-        <div className="flex items-center gap-3 text-[11px] font-medium text-brand-600">
-          <Link href="/workspace" className="flex items-center gap-1 hover:underline">公开证据工作台 <ArrowRight size={12} /></Link>
-          <Link href="/data?tab=sources" className="flex items-center gap-1 hover:underline">来源与许可 <ArrowRight size={12} /></Link>
+        <div className="flex items-center gap-4 text-[11.5px] font-medium text-brand-600">
+          <Link href="/workspace" className="flex items-center gap-0.5 hover:underline">公开证据工作台 <ArrowRight size={12} /></Link>
+          <Link href="/data?tab=sources" className="flex items-center gap-0.5 hover:underline">来源与许可 <ArrowRight size={12} /></Link>
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-ink-100 pt-3.5 sm:grid-cols-3 lg:grid-cols-6">
         {ITEMS.map((x) => (
-          <div key={x.label} className="rounded-xl border border-ink-200/70 bg-surface-2/70 px-3 py-2">
-            <div className="flex items-center gap-1 text-[10px] text-ink-400"><Database size={10} /> {x.label}</div>
-            <div className="mono-num mt-0.5 text-[17px] font-bold text-ink-900">{x.value}</div>
-            <div className="text-[9.5px] text-ink-400">{x.unit} · {x.note}</div>
+          <div key={x.label}>
+            <div className="flex items-center gap-1 text-[10.5px] text-ink-500"><Database size={10.5} className="text-ink-400" /> {x.label}</div>
+            <div className="mt-1 text-[20px] font-semibold leading-none tracking-[-0.02em] text-ink-900 tabular-nums">
+              {x.value}<span className="ml-1 text-[11px] font-normal text-ink-400">{x.unit}</span>
+            </div>
+            <div className="mt-1 text-[10px] text-ink-400">{x.note}</div>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

@@ -69,9 +69,9 @@ export default function GraphPage() {
         ].map((x) => {
           const Icon = x.icon;
           return (
-            <div key={x.n} className={`card tri-panel flex items-center gap-3 border p-4 ${x.c}`}>
-              <Icon size={20} />
-              <div><div className="text-[13px] font-semibold">{x.n}</div><div className="mt-0.5 text-[11px] opacity-80">{x.d}</div></div>
+            <div key={x.n} className="card flex items-center gap-3 border-ink-200/80 p-4">
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${x.c}`}><Icon size={17} /></span>
+              <div><div className="text-[13px] font-semibold text-ink-900">{x.n}</div><div className="mt-0.5 text-[11px] text-ink-500">{x.d}</div></div>
             </div>
           );
         })}

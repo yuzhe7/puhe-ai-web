@@ -30,13 +30,13 @@ const config: Config = {
         neon: '#22d3ee',
       },
       fontFamily: {
-        sans: ['"PingFang SC"', '"Microsoft YaHei"', '"Noto Sans SC"', 'Inter', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+        sans: ['Inter', '"Segoe UI Variable Text"', '"Segoe UI"', '"PingFang SC"', '"Microsoft YaHei UI"', '"Microsoft YaHei"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+        mono: ['"Cascadia Mono"', '"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
       },
       boxShadow: {
-        card: '0 1px 2px rgba(var(--shadow-rgb) / .06), 0 10px 30px -14px rgba(var(--shadow-rgb) / .22)',
-        float: '0 14px 44px -14px rgba(var(--brand-500) / .38)',
-        glow: '0 0 0 1px rgba(var(--brand-400) / .28), 0 0 28px -6px rgba(var(--brand-400) / .4)',
+        card: '0 1px 2px rgba(15, 23, 42, .04)',
+        float: '0 14px 36px -18px rgba(15, 23, 42, .28)',
+        glow: '0 0 0 1px rgba(var(--brand-400) / .24)',
       },
       keyframes: {
         'fade-up': {

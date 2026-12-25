@@ -7,9 +7,9 @@ import {
   ArrowRight, Sparkles, Network, ScanSearch, Bot, Database, FileText,
   Layers3, ShieldCheck, Cpu, GitBranch, Radio, Eye, GraduationCap, Factory,
   Zap, BookOpen, TrendingUp, CheckCircle2, SlidersHorizontal, Route, Microscope,
-  Activity, Terminal, Command, ArrowUpRight, PlugZap, PlayCircle,
+  ArrowUpRight, PlugZap, PlayCircle,
 } from 'lucide-react';
-import { Card, SectionHeader, StatCard, Badge, Loading, ProgressBar, InsightFeed } from '@/components/ui';
+import { Card, SectionHeader, StatCard, Badge, Loading, InsightFeed } from '@/components/ui';
 import EvidenceStrip from '@/components/EvidenceStrip';
 import type { InsightEvent } from '@/components/ui';
 import { heatmapOption, radarOption } from '@/lib/charts';
@@ -113,113 +113,112 @@ export default function HomePage() {
 
   const rescan = () => { setScanning(true); setTimeout(() => { setScan((s) => s + 1); setScanning(false); }, 650); };
 
+  const focusTop = data?.topRisk[0];
+  const weakCount = data ? data.competency.filter((c) => c.state === '培养不足').length : null;
+  const gapCount = data ? data.gaps.filter((g) => g.label !== '保持').length : null;
+
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      {/* Hero */}
-      <div className="tech-panel glow-border hero-glow grid-fade animate-fade-up relative overflow-hidden rounded-2xl p-6 sm:p-8">
-        <div className="relative z-10 grid gap-6 lg:grid-cols-[1fr_290px]">
-          <div className="max-w-3xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="blue"><Sparkles size={11} /> AI Native Web 应用</Badge>
-              <Badge tone="orange">双侧三层知识图谱</Badge>
-              <Badge tone="green">Multi-Agent · RAG · MCP · What-if</Badge>
-            </div>
-            <Link href="/employability" className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-[11.5px] font-medium text-emerald-800 transition-colors hover:bg-emerald-100/80">
-              <span className="live-dot" /> 河北水利电力学院 37 个公开专业 × 石家庄 2,371 条真实统招岗位 <ArrowRight size={12} />
+      {/* Hero：去徽章堆砌与装饰光效，右侧换成真实诊断焦点 */}
+      <div className="card animate-fade-up relative overflow-hidden px-6 py-6 sm:px-8 sm:py-7">
+        <div className="grid items-start gap-7 lg:grid-cols-[1fr_330px]">
+          <div>
+            <Link href="/employability" className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-emerald-600 transition-colors hover:text-emerald-500">
+              <span className="live-dot" /> 河北水利电力学院 37 个公开专业 × 石家庄 2,371 条真实统招岗位 <ArrowRight size={11} />
             </Link>
-            <h2 className="mt-4 text-[26px] font-bold leading-tight tracking-tight text-ink-900 sm:text-[33px]">
-              让专业建设决策，从<span className="text-brand-600">「凭经验」</span>走向<span className="text-brand-600">「有证据」</span>
+            <h2 className="mt-3 max-w-2xl text-[26px] font-semibold leading-[1.25] tracking-[-0.025em] text-ink-900 sm:text-[32px]">
+              让专业建设决策，从「凭经验」走向「有证据」
             </h2>
-            <p className="mt-3 text-[13px] leading-relaxed text-ink-500">
-              以本校 37 个公开专业与石家庄 2,371 条真实统招岗位为主锚点，把高校培养方案、课程大纲与岗位需求在「专业 → 培养目标 → 知识点」三个粒度对齐；
-              支持导入真实校本培养方案替代目录推算，一键开出可下载 Word、可排入 8 学期的课程改革处方单，并通过方案草稿箱把改革处方直接送进沙盘、路径与报告闭环验证。
+            <p className="mt-3 max-w-2xl text-[13px] leading-[1.8] text-ink-500">
+              把培养方案、课程大纲与岗位需求在「专业 → 培养目标 → 知识点」三个粒度对齐。导入校本方案替代目录推算，一键生成可导出 Word、可排入 8 学期的课程改革处方单，并联动沙盘、路径与报告闭环验证。
             </p>
-            <div className="mt-5 flex flex-wrap gap-2.5">
-              <Link href="/employability" className="btn-primary"><ShieldCheck size={16} /> 本校 37 专业 × 2,371 岗位实证 <ArrowRight size={14} /></Link>
-              <Link href="/plans" className="btn-ghost"><BookOpen size={16} /> 校本培养方案库</Link>
-              <Link href="/copilot" className="btn-ghost"><Bot size={16} /> AI 诊断对话</Link>
-              <Link href="/majors" className="btn-ghost">专业目录</Link>
-              <Link href="/simulate" className="btn-ghost"><SlidersHorizontal size={16} /> 进入改革沙盘</Link>
-              <Link href="/research" className="btn-ghost"><Microscope size={16} /> Deep Research</Link>
-              <Link href="/models" className="btn-ghost"><PlugZap size={16} /> 接入大模型 API</Link>
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <Link href="/employability" className="btn-primary"><ShieldCheck size={15} /> 37 专业 × 2,371 岗位实证 <ArrowRight size={13} /></Link>
+              <Link href="/plans" className="btn-ghost">校本培养方案库</Link>
+              <Link href="/copilot" className="btn-ghost"><Sparkles size={14} /> AI 诊断对话</Link>
             </div>
-            <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-ink-200/60 pt-4 text-[10.5px] text-ink-400">
-              <span className="flex items-center gap-1.5"><Command size={12} /> <kbd className="mono-num rounded border border-ink-200 bg-surface-2 px-1.5 py-0.5">⌘K</kbd> 全局命令面板</span>
-              <span className="flex items-center gap-1.5"><Activity size={12} /> 双主题 · 神经网络实时背景</span>
-              <span className="flex items-center gap-1.5"><ShieldCheck size={12} /> 密钥仅存服务端</span>
+            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink-100 pt-4 text-[11.5px] text-ink-500">
+              {[
+                { href: '/majors', icon: BookOpen, label: '专业目录' },
+                { href: '/simulate', icon: SlidersHorizontal, label: '改革沙盘' },
+                { href: '/research', icon: Microscope, label: 'Deep Research' },
+                { href: '/models', icon: PlugZap, label: '接入大模型 API' },
+              ].map((x) => {
+                const I = x.icon;
+                return <Link key={x.href} href={x.href} className="inline-flex items-center gap-1.5 transition-colors hover:text-brand-600"><I size={12.5} className="text-ink-400" />{x.label}</Link>;
+              })}
+              <span className="ml-auto hidden items-center gap-1.5 text-[10.5px] text-ink-400 xl:inline-flex">
+                <kbd className="mono-num rounded border border-ink-200 bg-surface-2 px-1.5 py-0.5">Ctrl K</kbd> 全局搜索 · 密钥仅存服务端
+              </span>
             </div>
           </div>
 
-          {/* 系统脉冲面板 */}
-          <div className="hidden rounded-2xl border border-ink-200/70 bg-surface/70 p-4 backdrop-blur-sm lg:block">
+          {/* 当前诊断焦点：全部来自真实计算结果 */}
+          <div className="rounded-xl border border-ink-200/80 bg-surface-2/60 px-4 py-3.5">
             <div className="flex items-center justify-between">
-              <span className="mono-num flex items-center gap-1.5 text-[10px] tracking-widest text-ink-400"><Terminal size={12} /> SYSTEM PULSE</span>
-              <span className="live-dot" />
+              <span className="text-[11.5px] font-semibold text-ink-700">当前诊断焦点</span>
+              <span className="mono-num text-[10px] text-ink-400">{mode === 'llm' ? 'LLM AGENT' : 'DETERMINISTIC'}</span>
             </div>
-            <div className="mt-4 space-y-3">
-              {[
-                { k: 'ENGINE', v: mode === 'llm' ? 'LLM AGENT' : 'LOCAL DETERMINISTIC', p: 100, c: 'text-emerald-600' },
-                { k: 'GRAPH', v: `${data?.stats.courseCount ?? '—'} COURSES`, p: 92, c: 'text-brand-600' },
-                { k: 'RAG', v: `${data?.stats.jobCount ?? '—'} JD SOURCES`, p: 86, c: 'text-violet-600' },
-                { k: 'TOOLS', v: '15 FUNCTIONS', p: 100, c: 'text-orange-600' },
-              ].map((x) => (
-                <div key={x.k}>
-                  <div className="mono-num flex justify-between text-[9.5px]"><span className="text-ink-400">{x.k}</span><span className={x.c}>{x.v}</span></div>
-                  <div className="mt-1"><ProgressBar value={x.p} tone="brand" /></div>
+            {data && focusTop ? (
+              <div className="mt-2 divide-y divide-ink-200/70">
+                <div className="py-2.5">
+                  <div className="flex items-center justify-between text-[10.5px] text-ink-500"><span>最高同质化风险对</span><span className="mono-num font-semibold text-rose-500">S = {focusTop.score}</span></div>
+                  <div className="mt-1 text-[12.5px] font-semibold leading-snug text-ink-900">{focusTop.a} <span className="font-normal text-ink-400">↔</span> {focusTop.b}</div>
                 </div>
-              ))}
-            </div>
-            <div className="mono-num mt-4 rounded-lg border border-ink-200/70 bg-surface-2/70 p-2.5 text-[9px] leading-relaxed text-ink-400">
-              <div><span className="text-emerald-600">●</span> graph.build(layer=all) <span className="text-ink-300">OK</span></div>
-              <div><span className="text-emerald-600">●</span> rag.index(corpus) <span className="text-ink-300">OK</span></div>
-              <div><span className="text-emerald-600">●</span> agent.ready(5) <span className="text-ink-300">OK</span></div>
-              <div className="mt-1 text-brand-600">› awaiting query_</div>
-            </div>
+                <div className="flex items-center justify-between py-2.5 text-[11.5px]">
+                  <span className="text-ink-500">培养目标「培养不足」项</span>
+                  <span className="font-semibold text-ink-900 tabular-nums">{weakCount} <span className="font-normal text-ink-400">/ 12</span></span>
+                </div>
+                <div className="flex items-center justify-between py-2.5 text-[11.5px]">
+                  <span className="text-ink-500">课程知识点待调整</span>
+                  <span className="font-semibold text-ink-900 tabular-nums">{gapCount} <span className="font-normal text-ink-400">条建议</span></span>
+                </div>
+              </div>
+            ) : (
+              <div className="py-8 text-center text-xs text-ink-400">正在汇总三维诊断指标…</div>
+            )}
+            <Link href="/diagnosis" className="mt-1.5 flex items-center justify-between border-t border-ink-200/70 pt-2.5 text-[11.5px] font-medium text-brand-600 hover:underline">
+              查看三维诊断详情 <ArrowRight size={12} />
+            </Link>
           </div>
         </div>
-        <div className="pointer-events-none absolute -right-16 -top-16 hidden h-72 w-72 rounded-full border-[40px] border-brand-100/30 lg:block" />
       </div>
 
       {/* 指标 */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="专业 / 课程 / 知识点" value={data?.stats.sampledMajors ?? '—'} unit="个专业" tone="brand" icon={<GraduationCap size={30} />}
-          hint={`${data?.stats.courseCount ?? '—'} 门课程 · ${data?.stats.knowledgePointCount ?? '—'} 个知识点`} spark={[12, 18, 15, 22, 26, 24, 31]} />
-        <StatCard label="产业岗位需求样本" value={data?.stats.jdTotal.toLocaleString() ?? '—'} unit="条" tone="orange" icon={<Factory size={30} />}
-          hint={`${data?.stats.jobCount ?? '—'} 类岗位 · ${data?.stats.skillCount ?? '—'} 个技能标签`} spark={[8, 12, 11, 19, 24, 29, 34]} />
-        <StatCard label="三维诊断高风险专业对" value={data?.topRisk.filter((r) => r.score >= 0.6).length ?? '—'} unit="组" tone="purple" icon={<ScanSearch size={30} />}
-          hint="S = 0.3J + 0.4K + 0.3G，≥0.6 触发预警" spark={[6, 7, 6, 8, 7, 9, 8]} />
-        <StatCard label="能力缺口 / 知识点待调整" value={data ? `${data.competency.filter((c) => c.state === '培养不足').length} / ${data.gaps.filter((g) => g.label !== '保持').length}` : '—'} tone="green" icon={<TrendingUp size={30} />}
-          hint="中观偏差 + 微观缺口，均可追溯到证据" spark={[9, 11, 14, 12, 17, 16, 21]} />
+        <StatCard label="精选专业 / 课程 / 知识点" value={data?.stats.sampledMajors ?? '—'} unit="个专业" tone="brand" icon={<GraduationCap />}
+          hint={`${data?.stats.courseCount ?? '—'} 门课程 · ${data?.stats.knowledgePointCount ?? '—'} 个知识点`} />
+        <StatCard label="产业岗位需求样本" value={data?.stats.jdTotal.toLocaleString() ?? '—'} unit="条" tone="orange" icon={<Factory />}
+          hint={`${data?.stats.jobCount ?? '—'} 类岗位 · ${data?.stats.skillCount ?? '—'} 个技能标签`} />
+        <StatCard label="三维诊断高风险专业对" value={data?.topRisk.filter((r) => r.score >= 0.6).length ?? '—'} unit="组" tone="purple" icon={<ScanSearch />}
+          hint="S = 0.3J + 0.4K + 0.3G，≥0.6 触发预警" />
+        <StatCard label="能力缺口 / 知识点待调整" value={data && weakCount !== null && gapCount !== null ? `${weakCount} / ${gapCount}` : '—'} tone="green" icon={<TrendingUp />}
+          hint="中观偏差 + 微观缺口，均可追溯到证据" />
       </div>
 
       <EvidenceStrip />
 
       {/* 本次升级的前沿能力 */}
       <div>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="text-[13px] font-semibold text-ink-900">前沿能力 · 本次升级</span>
-          <Badge tone="blue"><Sparkles size={10} /> 3 项新增</Badge>
-          <span className="text-[11px] text-ink-400">从「诊断现状」扩展到「预演未来」与「个体路径」</span>
-          <Link href="/simulate" className="ml-auto flex items-center gap-1 text-[11px] font-medium text-brand-600 hover:underline">全部功能 <ArrowUpRight size={12} /></Link>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-[13px] font-semibold text-ink-900">前沿能力</span>
+            <span className="text-[11px] text-ink-400">从「诊断现状」扩展到「预演未来」与「个体路径」</span>
+          </div>
+          <Link href="/simulate" className="flex items-center gap-0.5 text-[11.5px] font-medium text-brand-600 hover:underline">进入改革沙盘 <ArrowUpRight size={12} /></Link>
         </div>
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-3.5 lg:grid-cols-3">
           {FRONTIER.map((x) => {
             const Icon = x.icon;
             return (
-              <Link href={x.href} key={x.n} className="card card-hover glow-border animate-fade-up group relative overflow-hidden p-5">
-                <div className="flex items-start justify-between">
-                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600"><Icon size={19} /></div>
-                  <div className="flex items-center gap-2">
-                    <span className="mono-num rounded-md bg-neon/15 px-1.5 py-0.5 text-[9px] font-bold text-brand-600">{x.badge}</span>
-                    <span className="mono-num text-2xl font-bold text-ink-100 group-hover:text-brand-200">{x.n}</span>
-                  </div>
+              <Link href={x.href} key={x.n} className="card card-hover group p-5">
+                <div className="flex items-center justify-between">
+                  <div className="grid h-8 w-8 place-items-center rounded-lg bg-surface-2 text-brand-600"><Icon size={16} /></div>
+                  <ArrowUpRight size={15} className="text-ink-300 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-600" />
                 </div>
-                <h3 className="mt-3 text-[14px] font-semibold text-ink-900">{x.title}</h3>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-500">{x.desc}</p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {x.points.map((p) => <span key={p} className="chip border-ink-200 bg-surface-2 text-[9.5px] text-ink-500">{p}</span>)}
-                </div>
-                <div className="mt-3 flex items-center gap-1 text-[11.5px] font-medium text-brand-600">进入体验 <ArrowRight size={12} className="transition-transform group-hover:translate-x-1" /></div>
+                <h3 className="mt-3.5 text-[14px] font-semibold tracking-[-0.01em] text-ink-900">{x.title}</h3>
+                <p className="mt-1.5 text-[12px] leading-relaxed text-ink-500">{x.desc}</p>
+                <div className="mt-3 text-[11px] text-ink-400">{x.points.join(' · ')}</div>
               </Link>
             );
           })}
@@ -239,7 +238,7 @@ export default function HomePage() {
       </div>
 
       {/* 三维引擎入口 */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-3.5 lg:grid-cols-3">
         {[
           { n: '01', t: '宏观 · 专业同质化诊断', d: '课程 Jaccard + 知识点重叠率 + 图拓扑相似度，识别低水平重复建设专业', icon: Layers3, href: '/diagnosis?tab=macro' },
           { n: '02', t: '中观 · 培养目标偏差诊断', d: '工程教育认证 12 项毕业要求 × 岗位能力需求，四态偏差矩阵', icon: GitBranch, href: '/diagnosis?tab=meso' },
@@ -247,14 +246,15 @@ export default function HomePage() {
         ].map((x) => {
           const Icon = x.icon;
           return (
-            <Link href={x.href} key={x.n} className="card card-hover group p-5">
-              <div className="flex items-start justify-between">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600"><Icon size={19} /></div>
-                <span className="mono-num text-2xl font-bold text-ink-100 group-hover:text-brand-200">{x.n}</span>
+            <Link href={x.href} key={x.n} className="card card-hover group flex items-start gap-3.5 p-5">
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink-600 group-hover:text-brand-600"><Icon size={16} /></div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-[13.5px] font-semibold text-ink-900">{x.t}</h3>
+                  <ArrowRight size={12} className="text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-600" />
+                </div>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{x.d}</p>
               </div>
-              <h3 className="mt-3 text-[14px] font-semibold text-ink-900">{x.t}</h3>
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-500">{x.d}</p>
-              <div className="mt-3 flex items-center gap-1 text-[11.5px] font-medium text-brand-600">进入诊断 <ArrowRight size={12} className="transition-transform group-hover:translate-x-1" /></div>
             </Link>
           );
         })}
@@ -263,45 +263,43 @@ export default function HomePage() {
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="flex h-full flex-col xl:col-span-2">
           <SectionHeader title="AI 技术能力矩阵" sub="逐项对齐赛道「AI 技术深度 35%」的六项评分细则，均可现场演示" icon={<Cpu size={16} />} extra={<Badge tone="green">35% 权重</Badge>} />
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
             {CAPABILITIES.map((c) => {
               const Icon = c.icon;
               return (
-                <div key={c.title} className="card-hover rounded-xl border border-ink-100 bg-surface-2/60 p-3.5">
-                  <div className="flex items-center gap-2">
-                    <Icon size={15} className="text-brand-600" />
-                    <span className="text-[12.5px] font-semibold text-ink-800">{c.title}</span>
-                    <span className="ml-auto chip border-brand-100 bg-surface px-2 py-0.5 text-[10px] text-brand-600">{c.tag}</span>
+                <div key={c.title} className="flex items-start gap-2.5">
+                  <Icon size={15} className="mt-0.5 shrink-0 text-brand-600" />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-[12.5px] font-semibold text-ink-800">{c.title}</span>
+                      <span className="mono-num text-[10px] text-ink-400">{c.tag}</span>
+                    </div>
+                    <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{c.desc}</p>
                   </div>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-ink-500">{c.desc}</p>
                 </div>
               );
             })}
           </div>
 
           {/* 现场演示路径：把六项能力落到可被评委当场验证的四个动作 */}
-          <div className="mt-4 flex flex-1 flex-col rounded-xl border border-ink-100 bg-surface-2/60 p-3.5">
+          <div className="mt-5 border-t border-ink-100 pt-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-700">
+              <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-800">
                 <PlayCircle size={13} className="text-brand-600" /> 3 分钟现场演示路径
               </span>
-              <span className="mono-num shrink-0 text-[9px] tracking-widest text-ink-400">DEMO · 4 STEPS</span>
+              <span className="text-[10.5px] text-ink-400">按时间顺序点击任一步骤直达对应功能</span>
             </div>
-            <ol className="mt-2.5 grid flex-1 content-center gap-2 sm:grid-cols-2">
+            <ol className="mt-2 grid gap-x-6 sm:grid-cols-2">
               {DEMO_STEPS.map((s) => (
-                <li key={s.at} className="min-w-0">
-                  <Link
-                    href={s.href}
-                    className="group flex h-full gap-2.5 rounded-lg border border-ink-100 bg-surface px-2.5 py-2 transition-colors hover:border-brand-300"
-                  >
-                    <span className="mono-num mt-[1px] shrink-0 text-[10px] font-bold text-brand-600">{s.at}</span>
+                <li key={s.at} className="min-w-0 border-b border-ink-100/80">
+                  <Link href={s.href} className="group flex gap-2.5 rounded-md px-1 py-2.5 transition-colors hover:bg-surface-2">
+                    <span className="mono-num mt-[2px] shrink-0 text-[10.5px] font-semibold text-brand-600">{s.at}</span>
                     <span className="min-w-0">
-                      <span className="flex items-center gap-1 text-[11.5px] font-semibold text-ink-800">
+                      <span className="flex items-center gap-1 text-[12px] font-medium text-ink-800 group-hover:text-brand-600">
                         {s.title}
-                        <ArrowRight size={10} className="opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
+                        <ArrowRight size={11} className="opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" />
                       </span>
-                      <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink-500">{s.desc}</span>
-                      <span className="chip mt-1.5 border-ink-200 bg-surface-2 px-1.5 py-0 text-[9px] text-ink-400">{s.tag}</span>
+                      <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-500">{s.desc}</span>
                     </span>
                   </Link>
                 </li>
@@ -309,11 +307,8 @@ export default function HomePage() {
             </ol>
           </div>
 
-          {/* 技术栈带：与上方能力项一一可查，避免空泛自述 */}
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9.5px] text-ink-400">
-            <span className="mono-num tracking-widest text-ink-300">STACK</span>
-            {STACK.map((s) => <span key={s} className="rounded border border-ink-200 bg-surface px-1.5 py-[1px]">{s}</span>)}
-          </div>
+          {/* 技术栈带：纯文字呈现，不再堆叠小标签 */}
+          <div className="mt-3 text-[10.5px] text-ink-400">{STACK.join(' · ')}</div>
 
           <div className="mt-4 grid grid-cols-3 gap-2 border-t border-ink-100 pt-4 sm:grid-cols-6">
             {[
@@ -332,27 +327,24 @@ export default function HomePage() {
             <InsightFeed events={insights} onRefresh={rescan} scanning={scanning} />
           </Card>
           <Card className="flex flex-1 flex-col">
-            <SectionHeader title="运行状态" sub="评审环境零依赖可运行" icon={<CheckCircle2 size={16} />} />
-            <div className="flex flex-1 flex-col justify-between gap-3.5">
+            <SectionHeader title="运行状态" sub="评审环境零外部依赖可完整运行" icon={<CheckCircle2 size={15} />} />
+            <div className="flex flex-1 flex-col justify-between divide-y divide-ink-100">
               {[
-                { k: '大模型 Agent', v: mode === 'llm' ? '已接入' : '本地确定性引擎', p: mode === 'llm' ? 100 : 72 },
-                { k: 'RAG 知识库', v: '培养方案 / 大纲 / JD / 政策', p: 100 },
-                { k: 'Function Calling 工具', v: '10 个 · MCP 可调用', p: 100 },
-                { k: '端侧检索（离线可用）', v: 'TF-IDF 稀疏向量', p: 100 },
-                { k: '密钥安全', v: '仅服务端 · .env.local', p: 100 },
+                { k: '推理引擎', v: mode === 'llm' ? '大模型 Agent' : '本地确定性引擎' },
+                { k: 'RAG 知识库', v: '培养方案 / 大纲 / JD / 政策' },
+                { k: 'Function Calling', v: 'MCP tools/call 可调用' },
+                { k: '检索方式', v: 'TF-IDF 稀疏向量（离线）' },
+                { k: '密钥安全', v: '仅服务端持有' },
               ].map((x) => (
-                <div key={x.k}>
-                  <div className="mb-1 flex items-center justify-between gap-2 text-[11.5px]">
-                    <span className="text-ink-600">{x.k}</span><span className="text-right font-medium text-brand-700">{x.v}</span>
-                  </div>
-                  <ProgressBar value={x.p} tone={x.p === 100 ? 'green' : 'orange'} />
+                <div key={x.k} className="flex items-center justify-between gap-2 py-2.5 text-[11.5px]">
+                  <span className="text-ink-500">{x.k}</span>
+                  <span className="flex items-center gap-1.5 text-right font-medium text-ink-800"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{x.v}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-4 shrink-0 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-800">
-              <strong>演示提示：</strong>未配置 <code className="rounded bg-surface px-1">AI_API_KEY</code> 时自动切换本地确定性引擎，
-              RAG、Agent 编排、工具调用与全部数值结论照常工作，零 token 消耗。
-            </div>
+            <p className="mt-3 border-t border-ink-100 pt-3 text-[11px] leading-relaxed text-ink-400">
+              未配置 <code className="rounded bg-surface-2 px-1 text-ink-600">AI_API_KEY</code> 时自动使用本地确定性引擎，RAG、工具调用与全部数值结论照常执行，零 token 消耗。
+            </p>
           </Card>
         </div>
       </div>

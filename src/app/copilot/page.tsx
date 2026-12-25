@@ -4,10 +4,19 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bot, User, Send, Sparkles, Mic, MicOff, Volume2, Square, ShieldCheck,
   Wrench, BookOpen, ArrowRight, RotateCcw, Cpu, Network, FileText,
+  Compass, Link2, Activity,
 } from 'lucide-react';
 import { Card, SectionHeader, Badge, MarkdownLite, Empty } from '@/components/ui';
 import { AGENT_ROLES } from '@/lib/ai/prompts';
 import type { StreamEvent, AgentCard } from '@/lib/types';
+
+const AGENT_ICONS: Record<string, typeof Compass> = {
+  planner: Compass,
+  retriever: BookOpen,
+  aligner: Link2,
+  diagnostician: Activity,
+  reporter: FileText,
+};
 
 const QUICK_PROMPTS = [
   '计算机科学与技术和软件工程是不是太像了？',
@@ -202,7 +211,7 @@ export default function CopilotPage() {
       <Card pad={false} className="flex h-[calc(100dvh-190px)] min-h-[580px] max-h-[860px] flex-col overflow-hidden xl:sticky xl:top-[84px] xl:h-[calc(100dvh-108px)] xl:max-h-none">
         <div className="flex items-center justify-between gap-2 border-b border-ink-100 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white"><Bot size={18} /></div>
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white"><Bot size={16} /></div>
             <div><div className="text-[13.5px] font-semibold text-ink-900">谱合产教 · 诊断 Copilot</div>
               <div className="text-[10.5px] text-ink-400">多 Agent 编排 · RAG 证据约束 · Function Calling · 流式生成</div></div>
           </div>
@@ -215,16 +224,16 @@ export default function CopilotPage() {
         <div ref={listRef} className={`flex flex-1 flex-col space-y-4 overflow-y-auto bg-ink-50/30 p-5 ${messages.length === 0 ? 'justify-center' : ''}`}>
           {messages.length === 0 && (
             <div className="mx-auto w-full max-w-lg py-2 text-center">
-              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600"><Sparkles size={26} /></div>
-              <h3 className="mt-4 text-[16px] font-semibold text-ink-900">你好，我是产教融合诊断智能体</h3>
+              <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600"><Sparkles size={21} /></div>
+              <h3 className="mt-4 text-[16px] font-semibold tracking-[-0.01em] text-ink-900">你好，我是产教融合诊断智能体</h3>
               <p className="mt-2 text-[12px] leading-relaxed text-ink-500">
                 我可以检索培养方案与招聘 JD、构建双侧三层图谱、运行三维诊断算法，并给出带证据溯源的课程改革指令。
                 所有数值均来自确定性计算，不会凭空生成。
               </p>
               <div className="mt-5 grid gap-2 text-left">
                 {QUICK_PROMPTS.map((q) => (
-                  <button key={q} onClick={() => void send(q)} className="group flex items-center gap-2 rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-[12px] text-ink-600 transition-all hover:border-brand-300 hover:text-brand-700 hover:shadow-sm">
-                    <Sparkles size={13} className="shrink-0 text-brand-400" />{q}<ArrowRight size={13} className="ml-auto shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
+                  <button key={q} onClick={() => void send(q)} className="group flex items-center gap-2.5 rounded-lg border border-ink-200/80 bg-surface px-3.5 py-2.5 text-left text-[12px] text-ink-700 transition-colors hover:border-brand-300 hover:bg-brand-50/30 hover:text-ink-900">
+                    <ArrowRight size={13} className="shrink-0 text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-500" />{q}
                   </button>
                 ))}
               </div>
@@ -233,21 +242,21 @@ export default function CopilotPage() {
 
           {messages.map((m) => m.role === 'user' ? (
             <div key={m.id} className="flex justify-end gap-2.5">
-              <div className="max-w-[82%] rounded-2xl rounded-tr-md bg-brand-600 px-4 py-2.5 text-[12.5px] leading-relaxed text-white shadow-sm">{m.content}</div>
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-ink-100 text-ink-500"><User size={16} /></div>
+              <div className="max-w-[82%] rounded-xl rounded-tr-sm bg-brand-600 px-4 py-2.5 text-[12.5px] leading-relaxed text-white">{m.content}</div>
+              <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink-500 ring-1 ring-ink-200/70"><User size={14} /></div>
             </div>
           ) : (
             <div key={m.id} className="flex gap-2.5">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white"><Bot size={16} /></div>
+              <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-600 text-white"><Bot size={14} /></div>
               <div className="min-w-0 max-w-[86%] flex-1">
                 {(m as Turn).steps.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-1.5">
                     {(m as Turn).steps.slice(-4).map((s, i) => (
-                      <span key={i} className="chip border-brand-100 bg-brand-50/70 text-[10px] text-brand-700"><span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-brand-500" />{s.agent} · {s.stage}</span>
+                      <span key={i} className="chip border-brand-200/60 bg-brand-50/60 text-[10px] font-normal text-brand-700">{s.agent} · {s.stage}</span>
                     ))}
                   </div>
                 )}
-                <div className="rounded-2xl rounded-tl-md border border-ink-200 bg-white px-4 py-3 shadow-sm">
+                <div className="rounded-xl rounded-tl-sm border border-ink-200/80 bg-surface px-4 py-3">
                   {(m as Turn).content ? <MarkdownLite text={(m as Turn).content} /> : (
                     <div className="flex items-center gap-2 py-1 text-[11.5px] text-ink-400"><span className="h-3 w-3 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600" /> 智能体正在规划与检索…</div>
                   )}
@@ -269,7 +278,7 @@ export default function CopilotPage() {
           <div ref={endRef} />
         </div>
 
-        <div className="border-t border-ink-100 bg-white p-4">
+        <div className="border-t border-ink-100 bg-surface p-4">
           {warn && <div className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-700">{warn}</div>}
           {messages.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pb-2.5">
@@ -304,13 +313,14 @@ export default function CopilotPage() {
         <Card>
           <SectionHeader title="多 Agent 工作流" sub="五智能体分工，每一步可观测" icon={<Network size={15} />} />
           <div className="space-y-2">
-            {AGENT_ROLES.map((r, i) => {
+            {AGENT_ROLES.map((r) => {
               const active = lastTurn?.steps.some((s) => s.agent === r.name);
+              const AgentIcon = AGENT_ICONS[r.key] || Bot;
               return (
-                <div key={r.key} className={`flex items-center gap-2.5 rounded-xl border p-2.5 transition-colors ${active ? 'border-brand-200 bg-brand-50/60' : 'border-ink-100 bg-white'}`}>
-                  <span className="text-[16px]">{r.icon}</span>
-                  <div className="min-w-0 flex-1"><div className="text-[11.5px] font-semibold text-ink-800">{r.name}</div><div className="truncate text-[10px] text-ink-400">{r.desc}</div></div>
-                  <span className={`font-mono text-[10px] ${active ? 'text-brand-600' : 'text-ink-300'}`}>0{i + 1}</span>
+                <div key={r.key} className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors ${active ? 'border-brand-200 bg-brand-50/50' : 'border-transparent bg-surface-2/60'}`}>
+                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${active ? 'bg-brand-600 text-white' : 'bg-surface text-ink-500 ring-1 ring-ink-200/70'}`}><AgentIcon size={14} strokeWidth={1.9} /></span>
+                  <div className="min-w-0 flex-1"><div className="text-[12px] font-medium text-ink-800">{r.name}</div><div className="truncate text-[10.5px] text-ink-400">{r.desc}</div></div>
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-brand-500' : 'bg-ink-200'}`} title={active ? '本轮已参与' : '待调用'} />
                 </div>
               );
             })}
