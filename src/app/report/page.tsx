@@ -42,7 +42,6 @@ export default function ReportPage() {
   const [rx, setRx] = useState<PrescriptionData | null>(null);
   const [stu, setStu] = useState<StudentResp | null>(null);
   const [lightFilter, setLightFilter] = useState<'' | '红' | '黄' | '绿'>('');
-  const [loading, setLoading] = useState(true);
   const [roleLoading, setRoleLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [urlMajor, setUrlMajor] = useState('');
@@ -53,14 +52,34 @@ export default function ReportPage() {
     if (m) { setMajor(m); setUrlMajor(m); }
   }, []);
 
+  // 与课程无关的宏观相似度、能力偏差只在挂载时拉取一次；切课程仅请求知识点缺口
+  const [baseLoading, setBaseLoading] = useState(true);
+  const [gapLoading, setGapLoading] = useState(true);
+
   useEffect(() => {
-    setLoading(true);
+    let alive = true;
+    setBaseLoading(true);
     Promise.all([
       fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'similarity' }) }).then((r) => r.json()),
       fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'competency' }) }).then((r) => r.json()),
-      fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'gap', course }) }).then((r) => r.json()),
-    ]).then(([a, b, c]) => { setSim(a.rows || []); setComp(b.rows || []); setGaps(c.rows || []); setLoading(false); }).catch(() => setLoading(false));
+    ]).then(([a, b]) => {
+      if (!alive) return;
+      setSim(a.rows || []); setComp(b.rows || []); setBaseLoading(false);
+    }).catch(() => { if (alive) setBaseLoading(false); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setGapLoading(true);
+    fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'gap', course }) })
+      .then((r) => r.json())
+      .then((c) => { if (!alive) return; setGaps(c.rows || []); setGapLoading(false); })
+      .catch(() => { if (alive) setGapLoading(false); });
+    return () => { alive = false; };
   }, [course]);
+
+  const loading = baseLoading || gapLoading;
 
   useEffect(() => {
     let alive = true;

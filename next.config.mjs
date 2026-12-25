@@ -3,14 +3,16 @@ const nextConfig = {
   reactStrictMode: true,
   // 可指定独立构建目录，便于 CI/受限沙箱在不清理既有 .next 的情况下完成构建
   distDir: process.env.NEXT_DIST_DIR || '.next',
-  // standalone 产物用于魔搭创空间 Docker 部署（本地 next start 不受影响）
-  output: 'standalone',
+  // standalone 产物用于魔搭创空间 Docker 部署（本地 next start 不受影响）；
+  // Windows 非管理员构建隔离副本时可用 NEXT_STANDALONE=0 避免 symlink 权限失败
+  output: process.env.NEXT_STANDALONE === '0' ? undefined : 'standalone',
+  compress: true,
   // 图标按需引入，压缩首屏 JS 体积
   experimental: {
     optimizePackageImports: ['lucide-react'],
-    // 文档解析库只在服务端 API Route 使用，标记为外部包，避免进入浏览器 bundle
-    serverComponentsExternalPackages: ['unpdf', 'mammoth'],
   },
+  // 文档解析库只在服务端 API Route 使用，标记为外部包，避免进入浏览器 bundle（Next 15 顶层配置）
+  serverExternalPackages: ['unpdf', 'mammoth'],
   /**
    * 安全响应头（v3 审计修复）
    * - 不启用过严 CSP：Next.js 首帧内联脚本与 ECharts canvas 需要 inline/unsafe-inline，
