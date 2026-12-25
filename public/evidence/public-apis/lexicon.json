@@ -1,0 +1,88 @@
+{
+  "endpoint": "https://api.opendictionary.dev/api/v2/entries/en/{word}",
+  "fetchedAt": "2026-12-25T02:35:46.547Z",
+  "license": "CC BY-SA 4.0 (Wiktionary via kaikki.org)",
+  "attribution": "Open Dictionary API — https://opendictionary.dev/docs/",
+  "note": "英文同义词与释义，仅用于英文技能别名扩展；实测中文译名覆盖率极低，不作中英翻译来源",
+  "count": 12,
+  "entries": [
+    {
+      "word": "software",
+      "definition": "Encoded computer instructions, usually modifiable (unless stored in some form of unalterable memory such as ROM).",
+      "synonyms": [
+        "program",
+        "app"
+      ],
+      "sourceUrl": "https://en.wiktionary.org/wiki/software"
+    },
+    {
+      "word": "programming",
+      "definition": "The designing, scheduling or planning of a radio or television program/programme.",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/programming"
+    },
+    {
+      "word": "database",
+      "definition": "A collection of (usually) organized information in a regular structure, usually but not necessarily in a machine-readable format accessible by a computer.",
+      "synonyms": [
+        "DB",
+        "database management system"
+      ],
+      "sourceUrl": "https://en.wiktionary.org/wiki/database"
+    },
+    {
+      "word": "algorithm",
+      "definition": "A collection of ordered steps that solve a mathematical problem. A precise step-by-step plan for a computational procedure that possibly begins with an input value and yields an output value in a finite number of steps.",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/algorithm"
+    },
+    {
+      "word": "network",
+      "definition": "Any interconnected group or system.",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/network"
+    },
+    {
+      "word": "engineering",
+      "definition": "present participle and gerund of engineer",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/engineering"
+    },
+    {
+      "word": "data",
+      "definition": "plural of datum",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/data"
+    },
+    {
+      "word": "analysis",
+      "definition": "Decomposition into components in order to study (a complex thing, concept, theory, etc.).",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/analysis"
+    },
+    {
+      "word": "system",
+      "definition": "A group or set of related things that operate together as a complex whole.",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/system"
+    },
+    {
+      "word": "development",
+      "definition": "The process of developing; growth, directed change.",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/development"
+    },
+    {
+      "word": "testing",
+      "definition": "Difficult; tough.",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/testing"
+    },
+    {
+      "word": "security",
+      "definition": "The condition of not being threatened, especially physically, psychologically, emotionally, or financially.",
+      "synonyms": [],
+      "sourceUrl": "https://en.wiktionary.org/wiki/security"
+    }
+  ]
+}

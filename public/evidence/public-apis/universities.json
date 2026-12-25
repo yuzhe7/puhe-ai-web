@@ -1,0 +1,3621 @@
+{
+  "endpoint": "https://universities.hipolabs.com/search?country=China",
+  "fetchedAt": "2026-12-25T02:35:46.547Z",
+  "license": "Open data (Hipo university-domains-list)",
+  "attribution": "Universities List (Hipo) — https://github.com/Hipo/university-domains-list",
+  "scope": "中国高校名称与域名对照，仅作目录校验，不代表教育部最新备案名单",
+  "count": 399,
+  "schools": [
+    {
+      "name": "Sun Yat-Sen University",
+      "domains": [
+        "mail2.sysu.edu.cn",
+        "mail.sysu.edu.cn"
+      ],
+      "web_pages": [
+        "https://sysu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hunan University",
+      "domains": [
+        "hnu.edu.cn",
+        "www-en.hnu.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.hnu.edu.cn/",
+        "http://www-en.hnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Anhui Medical University",
+      "domains": [
+        "ahmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ahmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Anhui Normal University",
+      "domains": [
+        "ahnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ahnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Anhui Technical College of Water Resources and Hydroelectric Power",
+      "domains": [
+        "ahsdxy.ah.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ahsdxy.ah.edu.cn/"
+      ]
+    },
+    {
+      "name": "Anhui University of Traditional Chinese Medicine",
+      "domains": [
+        "ahtcm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ahtcm.edu.cn/"
+      ]
+    },
+    {
+      "name": "Anhui University",
+      "domains": [
+        "ahu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ahu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Anhui University of Finance and Economics",
+      "domains": [
+        "aufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.aufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing University of Agriculture",
+      "domains": [
+        "bac.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bac.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Foreign Studies University",
+      "domains": [
+        "bfsu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bfsu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Bohai University",
+      "domains": [
+        "bhu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bhu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing International Studies University",
+      "domains": [
+        "bisu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bisu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Institute of Technology",
+      "domains": [
+        "bit.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bit.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Information Science and Technology University",
+      "domains": [
+        "biti.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.biti.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Jiaotong University",
+      "domains": [
+        "bjtu.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.bjtu.edu.cn/"
+      ],
+      "state-province": "Beijing"
+    },
+    {
+      "name": "China Agriculture University East",
+      "domains": [
+        "bjaeu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bjaeu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Forestry University",
+      "domains": [
+        "bjfu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bjfu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Medical University",
+      "domains": [
+        "bjmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bjmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Petroleum University",
+      "domains": [
+        "bjpeu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bjpeu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Polytechnic University",
+      "domains": [
+        "bjpu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bjpu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing University of Chinese Medicine and Pharmacology",
+      "domains": [
+        "bjucmp.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bjucmp.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Language and Culture University",
+      "domains": [
+        "blcu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.blcu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Normal University",
+      "domains": [
+        "bnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Sport University",
+      "domains": [
+        "bsu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bsu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing University of Aeronautics and Astronautics",
+      "domains": [
+        "buaa.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.buaa.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing University of Chemical Technology",
+      "domains": [
+        "buct.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.buct.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing University of Posts and Telecommunications",
+      "domains": [
+        "bupt.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.bupt.edu.cn/"
+      ]
+    },
+    {
+      "name": "Central Academy of Fine Art",
+      "domains": [
+        "cafa.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cafa.edu.cn/"
+      ]
+    },
+    {
+      "name": "Civil Aviation University of China",
+      "domains": [
+        "cauc.edu"
+      ],
+      "web_pages": [
+        "http://www.cauc.edu/"
+      ]
+    },
+    {
+      "name": "China Agricultural University",
+      "domains": [
+        "cau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Central China Normal University",
+      "domains": [
+        "ccnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ccnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Changchun University of Technology",
+      "domains": [
+        "ccut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ccut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chengdu University",
+      "domains": [
+        "cdu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cdu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chengdu University of Traditional Chinese Medicine",
+      "domains": [
+        "cdutcm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cdutcm.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chengdu University of Technology",
+      "domains": [
+        "cdut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cdut.edu.cn/"
+      ]
+    },
+    {
+      "name": "China Foreign Affairs University",
+      "domains": [
+        "cfau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cfau.edu.cn/"
+      ]
+    },
+    {
+      "name": "China Academy of Art",
+      "domains": [
+        "chinaacademyofart.com"
+      ],
+      "web_pages": [
+        "http://www.chinaacademyofart.com/"
+      ]
+    },
+    {
+      "name": "Chengdu Institute of Sichuan International Studies University",
+      "domains": [
+        "cisisu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cisisu.edu.cn/"
+      ]
+    },
+    {
+      "name": "China Medical University Shenyang",
+      "domains": [
+        "cmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Changchun Teachers College",
+      "domains": [
+        "cncnc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cncnc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Capital Normal University",
+      "domains": [
+        "cnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chinese People's Public Security University",
+      "domains": [
+        "cppsu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cppsu.edu.cn/"
+      ]
+    },
+    {
+      "name": "China Pharmaceutical University Nanjing",
+      "domains": [
+        "cpu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cpu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Capital University of Medical Sciences",
+      "domains": [
+        "cpums.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cpums.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Education College",
+      "domains": [
+        "cqec.net.cn"
+      ],
+      "web_pages": [
+        "http://www.cqec.net.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Vocational College of Public Transportation",
+      "domains": [
+        "cqgyzy.com"
+      ],
+      "web_pages": [
+        "http://www.cqgyzy.com/"
+      ]
+    },
+    {
+      "name": "Chongqing Medical University",
+      "domains": [
+        "cqmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cqmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Normal University",
+      "domains": [
+        "cqnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cqnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Telecommunication College",
+      "domains": [
+        "cqtcedu.com"
+      ],
+      "web_pages": [
+        "http://www.cqtcedu.com/"
+      ]
+    },
+    {
+      "name": "Chongqing University of Communications",
+      "domains": [
+        "cquc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cquc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing University",
+      "domains": [
+        "cqu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cqu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing University of Post and Telecommunications",
+      "domains": [
+        "cqupt.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cqupt.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing University of Science and Technology",
+      "domains": [
+        "cqust.cn"
+      ],
+      "web_pages": [
+        "http://www.cqust.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing University of Technology",
+      "domains": [
+        "cqut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cqut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Wenli University",
+      "domains": [
+        "cqwu.net"
+      ],
+      "web_pages": [
+        "http://www.cqwu.net/"
+      ]
+    },
+    {
+      "name": "Central Radio and TV University",
+      "domains": [
+        "crtvu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.crtvu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Central South Forestry University",
+      "domains": [
+        "csfu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.csfu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Changsha Railway University",
+      "domains": [
+        "csru.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.csru.edu.cn/"
+      ]
+    },
+    {
+      "name": "Central South University",
+      "domains": [
+        "csu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.csu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Changsha University of Electric Power",
+      "domains": [
+        "csuep.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.csuep.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Technology and Business University",
+      "domains": [
+        "ctbu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ctbu.edu.cn/"
+      ]
+    },
+    {
+      "name": "China Three Gorges University",
+      "domains": [
+        "ctgu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ctgu.edu.cn/"
+      ]
+    },
+    {
+      "name": "China USA Business University",
+      "domains": [
+        "cubu.edu"
+      ],
+      "web_pages": [
+        "http://www.cubu.edu/"
+      ]
+    },
+    {
+      "name": "Communication University of China",
+      "domains": [
+        "cuc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cuc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Capital University of Economics and Business",
+      "domains": [
+        "cueb.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cueb.edu.cn/"
+      ]
+    },
+    {
+      "name": "Central University of Finance and Economics",
+      "domains": [
+        "cufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "China University of Geoscience Beijing",
+      "domains": [
+        "cugb.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cugb.edu.cn/"
+      ]
+    },
+    {
+      "name": "China University of Geosciences Wuhan",
+      "domains": [
+        "cug.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cug.edu.cn/"
+      ]
+    },
+    {
+      "name": "China University of Mining Technology - Beijing",
+      "domains": [
+        "cumtb.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cumtb.edu.cn/"
+      ]
+    },
+    {
+      "name": "China University of Mining Technology - Xuzhou",
+      "domains": [
+        "cumt.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cumt.edu.cn/"
+      ]
+    },
+    {
+      "name": "Central University for Nationalities",
+      "domains": [
+        "cun.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cun.edu.cn/"
+      ]
+    },
+    {
+      "name": "China University of Political Science and Law",
+      "domains": [
+        "cupl.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cupl.edu.cn/"
+      ]
+    },
+    {
+      "name": "China youth college for political science",
+      "domains": [
+        "cyc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cyc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Donghua University, Shanghai",
+      "domains": [
+        "dhu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.dhu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Dalian Medical University",
+      "domains": [
+        "dlmedu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.dlmedu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Dalian Martime University",
+      "domains": [
+        "dlmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.dlmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Dalian University",
+      "domains": [
+        "dlu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.dlu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Dalian University of Foreign Language",
+      "domains": [
+        "dlufl.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.dlufl.edu.cn/"
+      ]
+    },
+    {
+      "name": "Dalian University of Technology",
+      "domains": [
+        "dlut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.dlut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Dongbei University of Finance And Economics",
+      "domains": [
+        "dufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.dufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "East China Jiao Tong University",
+      "domains": [
+        "ecjtu.jx.cn"
+      ],
+      "web_pages": [
+        "http://www.ecjtu.jx.cn/"
+      ]
+    },
+    {
+      "name": "East China Normal University",
+      "domains": [
+        "ecnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ecnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "East China University of Science and Technology",
+      "domains": [
+        "ecust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ecust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Emeishan Buddhist College",
+      "domains": [
+        "emsfj.com"
+      ],
+      "web_pages": [
+        "http://www.emsfj.com/"
+      ]
+    },
+    {
+      "name": "Southern Medial University",
+      "domains": [
+        "fimmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fimmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Fujian Agricultural University",
+      "domains": [
+        "fjau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fjau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Fujian Medical University",
+      "domains": [
+        "fjmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fjmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Fujian Normal University",
+      "domains": [
+        "fjnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fjnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Fujian University of Traditional Chinese Medicine",
+      "domains": [
+        "fjtcm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fjtcm.edu.cn/"
+      ]
+    },
+    {
+      "name": "4th Military Medical University",
+      "domains": [
+        "fmmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fmmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Foshan University",
+      "domains": [
+        "fosu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fosu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Fushun Petroleum University",
+      "domains": [
+        "fspu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fspu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Fudan University",
+      "domains": [
+        "fudan.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fudan.edu.cn/"
+      ]
+    },
+    {
+      "name": "Fuzhou University",
+      "domains": [
+        "fzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.fzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangdong Polytechnic Normal University",
+      "domains": [
+        "gdin.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gdin.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangdong Radio & TV University",
+      "domains": [
+        "gdrtvu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gdrtvu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangdong University of Foreign Studies",
+      "domains": [
+        "gdufs.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gdufs.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangdong University of Technology",
+      "domains": [
+        "gdut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gdut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Gansu Agricultural University",
+      "domains": [
+        "gsau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gsau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Gansu University of Technology",
+      "domains": [
+        "gsut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gsut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangzhou Normal University",
+      "domains": [
+        "guangztc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.guangztc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangxi Medical University",
+      "domains": [
+        "gxmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gxmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangxi Normal University",
+      "domains": [
+        "gxnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gxnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangxi Traditional Chinese Medical University",
+      "domains": [
+        "gxtcmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gxtcmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangxi University",
+      "domains": [
+        "gxu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gxu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangxi University for Nationalities",
+      "domains": [
+        "gxun.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gxun.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangzhou Academy of Fine Art",
+      "domains": [
+        "gzarts.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gzarts.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangzhou University of Traditional Chinese Medicine",
+      "domains": [
+        "gzhtcm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gzhtcm.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangzhou University",
+      "domains": [
+        "gzhu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gzhu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guizhou Normal University",
+      "domains": [
+        "gznu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gznu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Sun Yat-Sen University of Medical Sciences",
+      "domains": [
+        "gzsums.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gzsums.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guizhou University",
+      "domains": [
+        "gzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.gzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hainan Normal University",
+      "domains": [
+        "hainnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hainnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hainan University",
+      "domains": [
+        "hainu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hainu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hebei Academy of Fine Art",
+      "domains": [
+        "hbafa.com"
+      ],
+      "web_pages": [
+        "http://www.hbafa.com/"
+      ]
+    },
+    {
+      "name": "Hebei University",
+      "domains": [
+        "hbu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hbu.edu.cn/"
+      ]
+    },
+    {
+      "name": "University of Petroleum (East China)",
+      "domains": [
+        "hdpu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hdpu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hebei Agricultural University",
+      "domains": [
+        "hebau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hebau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hebei United University",
+      "domains": [
+        "hebeiuniteduniversity.com"
+      ],
+      "web_pages": [
+        "http://www.hebeiuniteduniversity.com/"
+      ]
+    },
+    {
+      "name": "Hebei Medical University",
+      "domains": [
+        "hebmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hebmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hebei Normal University",
+      "domains": [
+        "hebnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hebnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hebei University of Science and Technology",
+      "domains": [
+        "hebust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hebust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hebei University of Technology",
+      "domains": [
+        "hebut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hebut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Henan Normal University",
+      "domains": [
+        "henannu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.henannu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Henan Agriculture University",
+      "domains": [
+        "henau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.henau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Henan Univeristy",
+      "domains": [
+        "henu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.henu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hebei University of Economics and Trade",
+      "domains": [
+        "heuet.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.heuet.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hefei University of Technology",
+      "domains": [
+        "hfut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hfut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Huaihai Institute of Technology",
+      "domains": [
+        "hhit.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hhit.edu.cn/"
+      ]
+    },
+    {
+      "name": "Huaihua Radio and Television University",
+      "domains": [
+        "hhrtu.com"
+      ],
+      "web_pages": [
+        "http://www.hhrtu.com/"
+      ]
+    },
+    {
+      "name": "Huanghe Science & Technology University",
+      "domains": [
+        "hhstu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hhstu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hohai University Changzhou",
+      "domains": [
+        "hhuc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hhuc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hehai University",
+      "domains": [
+        "hhu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hhu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Harbin Institute of Technology",
+      "domains": [
+        "hit.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hit.edu.cn/"
+      ]
+    },
+    {
+      "name": "Heilongjiang August 1st Reclamation University",
+      "domains": [
+        "hlaflru.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hlaflru.edu.cn/"
+      ]
+    },
+    {
+      "name": "Heilongjiang Commercial University",
+      "domains": [
+        "hljcu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hljcu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Heilongjiang University",
+      "domains": [
+        "hlju.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hlju.edu.cn/"
+      ]
+    },
+    {
+      "name": "Henan Buddhist College",
+      "domains": [
+        "hnfjxy.cn"
+      ],
+      "web_pages": [
+        "http://www.hnfjxy.cn/"
+      ]
+    },
+    {
+      "name": "Logistics Engineering University of PLA",
+      "domains": [
+        "hqgc.net"
+      ],
+      "web_pages": [
+        "http://www.hqgc.net/"
+      ]
+    },
+    {
+      "name": "Huaqiao University Quanzhuo",
+      "domains": [
+        "hqu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hqu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Harbin Engineering University",
+      "domains": [
+        "hrbeu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hrbeu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Harbin Medical University",
+      "domains": [
+        "hrbmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hrbmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Harbin Normal University",
+      "domains": [
+        "hrbnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hrbnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Harbin University of Civil Engineering & Architecture",
+      "domains": [
+        "hrbucea.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hrbucea.edu.cn/"
+      ]
+    },
+    {
+      "name": "Harbin University of Science and Technology",
+      "domains": [
+        "hrbust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hrbust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hubei University",
+      "domains": [
+        "hubu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hubu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Hunan Agricultural University",
+      "domains": [
+        "hunau.net"
+      ],
+      "web_pages": [
+        "http://www.hunau.net/"
+      ]
+    },
+    {
+      "name": "Hunan Normal University",
+      "domains": [
+        "hunnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hunnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Huazhong University of Science and Technology",
+      "domains": [
+        "hust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Huazhong Agricultural University",
+      "domains": [
+        "hzau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hzau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Huizhou University",
+      "domains": [
+        "hzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.hzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "International Business University of Beijing",
+      "domains": [
+        "ibub.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ibub.edu.cn/"
+      ]
+    },
+    {
+      "name": "Inner Mongolia Agricultural University",
+      "domains": [
+        "imau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.imau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Inner Mongolia Normal University",
+      "domains": [
+        "imnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.imnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Inner Mongolia Polytechnic University",
+      "domains": [
+        "impu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.impu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Inner Mongolia University",
+      "domains": [
+        "imu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.imu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing Union University",
+      "domains": [
+        "ipdbuu.com.cn"
+      ],
+      "web_pages": [
+        "http://www.ipdbuu.com.cn/"
+      ]
+    },
+    {
+      "name": "Jingdezhen China Institute",
+      "domains": [
+        "jci.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jci.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jilin Agricultural University",
+      "domains": [
+        "jlau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jlau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jilin University",
+      "domains": [
+        "jlu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jlu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jimei University",
+      "domains": [
+        "jmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jinan University",
+      "domains": [
+        "jnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jishou University",
+      "domains": [
+        "jsu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jsu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jiangsu University of Science and Technology",
+      "domains": [
+        "jsust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jsust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jiangxi University of Traditional Chinese Medicine",
+      "domains": [
+        "jutcm.com"
+      ],
+      "web_pages": [
+        "http://www.jutcm.com/"
+      ]
+    },
+    {
+      "name": "Jilin University of Technology",
+      "domains": [
+        "jut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jiangxi Agricultural University",
+      "domains": [
+        "jxau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jxau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jiangxi Normal University",
+      "domains": [
+        "jxnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jxnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jiangxi University of Finance and Economics",
+      "domains": [
+        "jxufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jxufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Jiaying University",
+      "domains": [
+        "jyu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.jyu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Kunmimg University of Science and Technology",
+      "domains": [
+        "kmust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.kmust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Liaocheng Teachers University",
+      "domains": [
+        "lctu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lctu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Lida Polytechnic Institute",
+      "domains": [
+        "lidapoly.com"
+      ],
+      "web_pages": [
+        "http://www.lidapoly.com/"
+      ]
+    },
+    {
+      "name": "Shanghai Lixin University of Commerce",
+      "domains": [
+        "lixin.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lixin.edu.cn/"
+      ]
+    },
+    {
+      "name": "Liaoning Normal University",
+      "domains": [
+        "lnnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lnnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Liaoning Technical University",
+      "domains": [
+        "lntu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lntu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Liaoning University",
+      "domains": [
+        "lnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Luxun Academy of Fine Art",
+      "domains": [
+        "lumei.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lumei.edu.cn/"
+      ]
+    },
+    {
+      "name": "Luzhou Medical College",
+      "domains": [
+        "lzmc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lzmc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Lanzhou University",
+      "domains": [
+        "lzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.lzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Ningbo University",
+      "domains": [
+        "nbu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nbu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Ningbo University of Technology",
+      "domains": [
+        "nbut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nbut.edu.cn/"
+      ]
+    },
+    {
+      "name": "North China Electric Power University",
+      "domains": [
+        "ncepubj.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ncepubj.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanchang University",
+      "domains": [
+        "ncu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ncu.edu.cn/"
+      ]
+    },
+    {
+      "name": "North China University of Technology",
+      "domains": [
+        "ncut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ncut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northeast Agricultural University",
+      "domains": [
+        "neau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.neau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northeast Forest University",
+      "domains": [
+        "nefu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nefu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Neijiang Teacher University",
+      "domains": [
+        "neijtc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.neijtc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northeast Normal University",
+      "domains": [
+        "nenu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nenu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northeastern University",
+      "domains": [
+        "neu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.neu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northeast University at Qinhuangdao Campus",
+      "domains": [
+        "neuq.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.neuq.edu.cn/"
+      ]
+    },
+    {
+      "name": "Beijing New Asia University",
+      "domains": [
+        "newasia.bj.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.newasia.bj.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing Agricultural University",
+      "domains": [
+        "njau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing Forestry University",
+      "domains": [
+        "njfu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njfu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing Institute of Meteorology",
+      "domains": [
+        "njim.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njim.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing Medical University",
+      "domains": [
+        "njmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing Normal University",
+      "domains": [
+        "njnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northern Jiaotong University",
+      "domains": [
+        "njtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing University of Chemical Technology",
+      "domains": [
+        "njuct.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njuct.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing University",
+      "domains": [
+        "nju.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nju.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing University of Economics",
+      "domains": [
+        "njue.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njue.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing University of Posts and Telecommunications",
+      "domains": [
+        "njupt.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njupt.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing University of Science and Technology",
+      "domains": [
+        "njust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing University of Traditional Chinese Medicine",
+      "domains": [
+        "njutcm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.njutcm.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing Union Theological Seminary",
+      "domains": [
+        "njuts.cn"
+      ],
+      "web_pages": [
+        "http://www.njuts.cn/"
+      ]
+    },
+    {
+      "name": "Nankai University",
+      "domains": [
+        "nku.nankai.edu.cn"
+      ],
+      "web_pages": [
+        "http://nku.nankai.edu.cn/"
+      ]
+    },
+    {
+      "name": "The University of Nottingham Ningbo China",
+      "domains": [
+        "nottingham.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nottingham.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northern Sichuan Medical College",
+      "domains": [
+        "nsmc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nsmc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Nanjing University of Aeronautics and Astronautics",
+      "domains": [
+        "nuaa.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nuaa.edu.cn/"
+      ]
+    },
+    {
+      "name": "National University of Defense Technology",
+      "domains": [
+        "nudt.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nudt.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northwest A&F University",
+      "domains": [
+        "nwau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nwau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northwest Normal University Lanzhou",
+      "domains": [
+        "nwnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nwnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northwest Polytechnical University Xi'an",
+      "domains": [
+        "nwpu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nwpu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Northwest University Xi'an",
+      "domains": [
+        "nwu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nwu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Ningxia Medical College",
+      "domains": [
+        "nxmc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nxmc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Ningxia University",
+      "domains": [
+        "nxu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.nxu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Ocean University of China",
+      "domains": [
+        "ouc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ouc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Guangdong Peizheng College",
+      "domains": [
+        "peizheng.com.cn"
+      ],
+      "web_pages": [
+        "http://www.peizheng.com.cn/"
+      ]
+    },
+    {
+      "name": "Peking University",
+      "domains": [
+        "pku.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.pku.edu.cn/"
+      ]
+    },
+    {
+      "name": "Panzhihua University",
+      "domains": [
+        "pzhu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.pzhu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Qingdao University",
+      "domains": [
+        "qdu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.qdu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Qufu Normal University",
+      "domains": [
+        "qfnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.qfnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Qinghai Normal University",
+      "domains": [
+        "qhnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.qhnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Qinghai Radio & Television University",
+      "domains": [
+        "qhrtvu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.qhrtvu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Qinghai University",
+      "domains": [
+        "qhu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.qhu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Qingdao University of Science and Technology",
+      "domains": [
+        "qust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.qust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Qiongzhou University",
+      "domains": [
+        "qzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.qzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Renmin University of China",
+      "domains": [
+        "ruc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ruc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Sanda University",
+      "domains": [
+        "sandau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sandau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Three Gorges University",
+      "domains": [
+        "sanxiau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sanxiau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Business School",
+      "domains": [
+        "sbs.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sbs.edu.cn/"
+      ]
+    },
+    {
+      "name": "South China Agricultural University",
+      "domains": [
+        "scau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.scau.edu.cn/"
+      ]
+    },
+    {
+      "name": "South China Construction University",
+      "domains": [
+        "sccu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sccu.edu.cn/"
+      ]
+    },
+    {
+      "name": "South China Normal University",
+      "domains": [
+        "scnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.scnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Sichuan University",
+      "domains": [
+        "scu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.scu.edu.cn/"
+      ]
+    },
+    {
+      "name": "South China University of Technology",
+      "domains": [
+        "scut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.scut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong University of Art and Design",
+      "domains": [
+        "sdada.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdada.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong Agricultural University",
+      "domains": [
+        "sdau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong Economic University",
+      "domains": [
+        "sdie.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdie.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Dainji University",
+      "domains": [
+        "sdju.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdju.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong Medical University",
+      "domains": [
+        "sdmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong Normal University",
+      "domains": [
+        "sdnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong University",
+      "domains": [
+        "sdu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong University of Science and Technology",
+      "domains": [
+        "sdust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong University of Triaditional Chinese Medicine",
+      "domains": [
+        "sdutcm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdutcm.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong University of Technology",
+      "domains": [
+        "sdut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shandong University of Finance and Economics",
+      "domains": [
+        "sdufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sdufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southeast University",
+      "domains": [
+        "seu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.seu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shaoguan University",
+      "domains": [
+        "sgu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sgu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Customs College",
+      "domains": [
+        "shcc.edu.cn"
+      ],
+      "web_pages": [
+        "https://shcc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Fisheries University",
+      "domains": [
+        "shfu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shfu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Institue of Foreign Trade",
+      "domains": [
+        "shift.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shift.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai International Studies University",
+      "domains": [
+        "shisu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shisu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Maritime University",
+      "domains": [
+        "shmtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shmtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Medical University",
+      "domains": [
+        "shmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Ouhua Vocational Technical College",
+      "domains": [
+        "shouhua.net.cn"
+      ],
+      "web_pages": [
+        "http://www.shouhua.net.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Sipo Polytechnic",
+      "domains": [
+        "sh-sipopolytechnic.com"
+      ],
+      "web_pages": [
+        "http://www.sh-sipopolytechnic.com/"
+      ]
+    },
+    {
+      "name": "Shanghai Second Medical University",
+      "domains": [
+        "shsmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shsmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Second Polytechnic University",
+      "domains": [
+        "shspu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shspu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai TieDao University",
+      "domains": [
+        "shtdu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shtdu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Normal University",
+      "domains": [
+        "shtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Television University",
+      "domains": [
+        "shtvu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shtvu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai University",
+      "domains": [
+        "shu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shu.edu.cn/"
+      ]
+    },
+    {
+      "name": "ShanghaiTech University",
+      "domains": [
+        "shanghaitech.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.shanghaitech.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai University of Finance and Economics",
+      "domains": [
+        "shufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai University of Traditional Chinese Medicine and Pharmacology",
+      "domains": [
+        "shutcm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shutcm.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shihezi University",
+      "domains": [
+        "shzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.shzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Sichuan Agricultural University",
+      "domains": [
+        "sicau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sicau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Sichuan Normal University",
+      "domains": [
+        "sicnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sicnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Sichuan International Studies University",
+      "domains": [
+        "sisu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sisu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Jiaotong University",
+      "domains": [
+        "sjtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sjtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shenyang Jianzhu University",
+      "domains": [
+        "sjzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sjzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "2nd Military Medical University",
+      "domains": [
+        "smmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.smmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shaanxi Normal University",
+      "domains": [
+        "snnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.snnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shantou University",
+      "domains": [
+        "stu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.stu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Suzhou University",
+      "domains": [
+        "suda.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.suda.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai University of Engineering Science",
+      "domains": [
+        "sues.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sues.edu.cn/"
+      ]
+    },
+    {
+      "name": "South University of Science and Technology of China",
+      "domains": [
+        "sustc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sustc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest Agricultural University",
+      "domains": [
+        "swau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest Forestry University",
+      "domains": [
+        "swfc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swfc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest Jiaotong University",
+      "domains": [
+        "swjtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swjtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest University",
+      "domains": [
+        "swnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest Petroleum University",
+      "domains": [
+        "swpu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swpu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chongqing Normal University Foreign Trade and Business College",
+      "domains": [
+        "swsm.cn"
+      ],
+      "web_pages": [
+        "http://www.swsm.cn/"
+      ]
+    },
+    {
+      "name": "Southwest University of Finance and Economics",
+      "domains": [
+        "swufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest University of Nationalities",
+      "domains": [
+        "swun.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swun.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest University of Political Science and Law",
+      "domains": [
+        "swupl.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swupl.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southwest University of Science and Technology",
+      "domains": [
+        "swust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swust.edu.cn/"
+      ]
+    },
+    {
+      "name": "South West University Yucai College",
+      "domains": [
+        "swuyc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.swuyc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanxi Agricultural University",
+      "domains": [
+        "sxau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sxau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanxi University",
+      "domains": [
+        "sxu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sxu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shenyang Institute of Chemical Technology",
+      "domains": [
+        "syict.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.syict.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shenyang Pharmaceutical University",
+      "domains": [
+        "syphu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.syphu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shenyang Polytechnic University",
+      "domains": [
+        "sypu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sypu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Southern Yangtze University",
+      "domains": [
+        "sytu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.sytu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shenyang University",
+      "domains": [
+        "syu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.syu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shenzhen University",
+      "domains": [
+        "szu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.szu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin Medical University",
+      "domains": [
+        "tijmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tijmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin Academy of Fine Art",
+      "domains": [
+        "tjarts.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjarts.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin University of Commerce",
+      "domains": [
+        "tjcu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjcu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tongji Medical University",
+      "domains": [
+        "tjmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin Normal University",
+      "domains": [
+        "tjnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin Polytechnic University",
+      "domains": [
+        "tjpu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjpu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin Open University",
+      "domains": [
+        "tjrtvu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjrtvu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin University",
+      "domains": [
+        "tju.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tju.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin University of Finance & Economics",
+      "domains": [
+        "tjufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tianjin University of Technology",
+      "domains": [
+        "tjut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tjut.edu.cn/"
+      ]
+    },
+    {
+      "name": "3rd Military Medical University",
+      "domains": [
+        "tmmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tmmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tongji University",
+      "domains": [
+        "tongji.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tongji.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tsinghua University",
+      "domains": [
+        "tsinghua.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tsinghua.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tibet Tibetan Medical College",
+      "domains": [
+        "ttmc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ttmc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Taiyuan University of Technology",
+      "domains": [
+        "tyut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tyut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Taizhou College",
+      "domains": [
+        "tzc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.tzc.edu.cn/"
+      ]
+    },
+    {
+      "name": "University of Electronic Science and Technology of China",
+      "domains": [
+        "uestc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.uestc.edu.cn/"
+      ]
+    },
+    {
+      "name": "University of Hydraulic Electric Engineering",
+      "domains": [
+        "uheeyc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.uheeyc.edu.cn/"
+      ]
+    },
+    {
+      "name": "University of International Business and Economics",
+      "domains": [
+        "uibe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.uibe.edu.cn/"
+      ]
+    },
+    {
+      "name": "University of Jinan",
+      "domains": [
+        "ujn.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ujn.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai City College",
+      "domains": [
+        "umcollege.com"
+      ],
+      "web_pages": [
+        "http://www.umcollege.com/"
+      ]
+    },
+    {
+      "name": "South China University",
+      "domains": [
+        "usc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.usc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai University of Science and Technology",
+      "domains": [
+        "usst.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.usst.edu.cn/"
+      ]
+    },
+    {
+      "name": "University of Science and Technology Beijing",
+      "domains": [
+        "ustb.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ustb.edu.cn/"
+      ]
+    },
+    {
+      "name": "University of Science and Technology of China",
+      "domains": [
+        "ustc.edu.cn",
+        "ustc.edu"
+      ],
+      "web_pages": [
+        "http://www.ustc.edu.cn/",
+        "http://www.ustc.edu/"
+      ]
+    },
+    {
+      "name": "Tibet University",
+      "domains": [
+        "utibet.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.utibet.edu.cn/"
+      ]
+    },
+    {
+      "name": "Urumqi Vocational University",
+      "domains": [
+        "uvu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.uvu.edu.cn/"
+      ]
+    },
+    {
+      "name": "West China University of Medical Sciences",
+      "domains": [
+        "wcums.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.wcums.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wudanshan Taoist College",
+      "domains": [
+        "wdsdjxy.com"
+      ],
+      "web_pages": [
+        "http://www.wdsdjxy.com/"
+      ]
+    },
+    {
+      "name": "Wuhan Automobile Polytechnical University",
+      "domains": [
+        "whapu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.whapu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuhan Transportation University",
+      "domains": [
+        "whtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.whtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuhan University",
+      "domains": [
+        "whu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.whu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuhan University of Technology",
+      "domains": [
+        "whut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.whut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuhan University School of Medicine",
+      "domains": [
+        "wsm.whu.edu.cn"
+      ],
+      "web_pages": [
+        "http://wsm.whu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuhan Technical University of Surveying and Mapping",
+      "domains": [
+        "wtusm.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.wtusm.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuhan University of Hydraulic and Electric Engineering",
+      "domains": [
+        "wuhee.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.wuhee.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuxi University of Light Industry",
+      "domains": [
+        "wxuli.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.wxuli.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wuyi University",
+      "domains": [
+        "wyu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.wyu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Wenzhou Medical College",
+      "domains": [
+        "wzmu.net"
+      ],
+      "web_pages": [
+        "http://www.wzmu.net/"
+      ]
+    },
+    {
+      "name": "Wenzhou University",
+      "domains": [
+        "wzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.wzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an Academy of Fine Art",
+      "domains": [
+        "xafa.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xafa.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an Highway University",
+      "domains": [
+        "xahu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xahu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an University of Architecture and Technology",
+      "domains": [
+        "xauat.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xauat.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an University of Technology",
+      "domains": [
+        "xaut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xaut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xinghai Conservatory of Music",
+      "domains": [
+        "xhcom.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xhcom.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an University of Electronic Science and Technology",
+      "domains": [
+        "xidian.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xidian.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xijiang University",
+      "domains": [
+        "xiju.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xiju.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an International Studies University",
+      "domains": [
+        "xisu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xisu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xinjiang Agriculture University",
+      "domains": [
+        "xjau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xjau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xinjiang Normal University",
+      "domains": [
+        "xjnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xjnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an Jiaotong-Liverpool University",
+      "domains": [
+        "xjtlu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xjtlu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xi'an Eurasia University",
+      "domains": [
+        "eurasia.edu"
+      ],
+      "web_pages": [
+        "http://en.eurasia.edu/"
+      ]
+    },
+    {
+      "name": "Xi'an Jiaotong University",
+      "domains": [
+        "xjtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xjtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xinjiang University",
+      "domains": [
+        "xju.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xju.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xinjiang University of Finance and Economics",
+      "domains": [
+        "xjufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xjufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xiamen University",
+      "domains": [
+        "xmu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xmu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xiangtan Normal University",
+      "domains": [
+        "xtnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xtnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xiangtan University",
+      "domains": [
+        "xtu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Tibet Agricultural and Animal Husbandry College",
+      "domains": [
+        "xza.cn"
+      ],
+      "web_pages": [
+        "http://www.xza.cn/"
+      ]
+    },
+    {
+      "name": "Tibet University of Nationalities",
+      "domains": [
+        "xzmy.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xzmy.edu.cn/"
+      ]
+    },
+    {
+      "name": "Xuzhou Normal University",
+      "domains": [
+        "xznu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xznu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yangtze University",
+      "domains": [
+        "yangtzeu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.yangtzeu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yan'an University",
+      "domains": [
+        "yau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.yau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yanbian University",
+      "domains": [
+        "ybu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ybu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yanbian University of Science and Technology",
+      "domains": [
+        "ybust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ybust.edu.cn/"
+      ]
+    },
+    {
+      "name": "Huaihua Medical College",
+      "domains": [
+        "yizhuan.com"
+      ],
+      "web_pages": [
+        "http://www.yizhuan.com/"
+      ]
+    },
+    {
+      "name": "Yunnan Agriculture University",
+      "domains": [
+        "ynau.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ynau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yunnan Normal University",
+      "domains": [
+        "ynnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ynnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yunnan University",
+      "domains": [
+        "ynu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ynu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yan Shan University",
+      "domains": [
+        "ysu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ysu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yantai Education Institute & Yantai Television University",
+      "domains": [
+        "ytet.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ytet.edu.cn/"
+      ]
+    },
+    {
+      "name": "Ludong University",
+      "domains": [
+        "ytnc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ytnc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yantai University",
+      "domains": [
+        "ytu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.ytu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Yangtze Normal University",
+      "domains": [
+        "yznu.cn"
+      ],
+      "web_pages": [
+        "http://www.yznu.cn/"
+      ]
+    },
+    {
+      "name": "Yangzhou University",
+      "domains": [
+        "yzu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.yzu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhengda Software College",
+      "domains": [
+        "zdsoft.com.cn"
+      ],
+      "web_pages": [
+        "http://www.zdsoft.com.cn/"
+      ]
+    },
+    {
+      "name": "Buddhist Acamedy of China",
+      "domains": [
+        "zgfxy.cn"
+      ],
+      "web_pages": [
+        "http://www.zgfxy.cn/"
+      ]
+    },
+    {
+      "name": "Zhongnan University of Technology",
+      "domains": [
+        "zhnut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zhnut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhejiang Forestry University",
+      "domains": [
+        "zjfc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zjfc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhejiang Gongshang University",
+      "domains": [
+        "zjgsu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zjgsu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhejiang Normal University",
+      "domains": [
+        "zjnu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zjnu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhanjiang Ocean University",
+      "domains": [
+        "zjou.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zjou.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhejiang University",
+      "domains": [
+        "zju.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zju.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhejiang University of Technology",
+      "domains": [
+        "zjut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zjut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhongnan University of Economics and Law",
+      "domains": [
+        "znuel.net"
+      ],
+      "web_pages": [
+        "http://www.znuel.net/"
+      ]
+    },
+    {
+      "name": "Zhongnan University of Finance and Economics",
+      "domains": [
+        "znufe.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.znufe.edu.cn/"
+      ]
+    },
+    {
+      "name": "Sichuan Fine Art Institute",
+      "domains": [
+        "zsb.scfai.edu.cn"
+      ],
+      "web_pages": [
+        "http://zsb.scfai.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhejiang Sci-Tech University",
+      "domains": [
+        "zstu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zstu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhongshan University",
+      "domains": [
+        "zsu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zsu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhengzhou Grain University",
+      "domains": [
+        "zzgc.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zzgc.edu.cn/"
+      ]
+    },
+    {
+      "name": "Zhengzhou University of Technology",
+      "domains": [
+        "zzut.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.zzut.edu.cn/"
+      ]
+    },
+    {
+      "name": "Changchun University of Science and Technology",
+      "domains": [
+        "cust.edu.cn",
+        "ieec.cust.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.cust.edu.cn/",
+        "http://ieec.cust.edu.cn/"
+      ],
+      "state-province": "JiLin"
+    },
+    {
+      "name": "Guangzhou College of South China University of Technology",
+      "domains": [
+        "stu.gcu.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.gcu.edu.cn/"
+      ],
+      "state-province": "Guangzhou"
+    },
+    {
+      "name": "Xihua University",
+      "domains": [
+        "xhu.edu.cn",
+        "stu.xhu.edu.cn",
+        "mail.xhu.edu.cn"
+      ],
+      "web_pages": [
+        "http://www.xhu.edu.cn/"
+      ],
+      "state-province": "Si Chuan"
+    },
+    {
+      "name": "Nanjing University of Information Science and Technology",
+      "domains": [
+        "nuist.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.nuist.edu.cn/"
+      ],
+      "state-province": "Jiangsu"
+    },
+    {
+      "name": "Luoyang Normal University",
+      "domains": [
+        "lynu.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.lynu.edu.cn/"
+      ],
+      "state-province": "Henan"
+    },
+    {
+      "name": "Hubei Business College",
+      "domains": [
+        "hbc.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.hbc.edu.cn/"
+      ],
+      "state-province": "Hubei"
+    },
+    {
+      "name": "Dalian Neusoft University of Information",
+      "domains": [
+        "dnui.edu.cn",
+        "neusoft.edu.cn"
+      ],
+      "web_pages": [
+        "https://dnui.edu.cn/",
+        "https://www.neusoft.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shenyang Agricultural University",
+      "domains": [
+        "en.syau.edu.cn"
+      ],
+      "web_pages": [
+        "https://en.syau.edu.cn/"
+      ]
+    },
+    {
+      "name": "Shanghai Jiao Tong University",
+      "domains": [
+        "en.sjtu.edu.cn"
+      ],
+      "web_pages": [
+        "https://en.sjtu.edu.cn/"
+      ]
+    },
+    {
+      "name": "Chengdu College of University of Electronic Science and Technology of China",
+      "domains": [
+        "cduestc.cn"
+      ],
+      "web_pages": [
+        "https://www.cduestc.cn/"
+      ],
+      "state-province": "Sichuan"
+    },
+    {
+      "name": "Tianjin University of Science and Technology",
+      "domains": [
+        "tust.edu.cn"
+      ],
+      "web_pages": [
+        "https://www.tust.edu.cn/"
+      ],
+      "state-province": "Tianjin"
+    }
+  ]
+}
