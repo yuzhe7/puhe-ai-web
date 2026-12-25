@@ -5,7 +5,7 @@
 import { jobs as coreJobs, courses as coreCourses, skills as coreSkills, majors as coreMajors } from './dataset';
 import { moatDetail, catalogList, qualificationBarriers } from './job-market';
 import { computeSkillGap, jobMatchPercent, buildCourseRoadmap, resolveMajorCoursesWithPlan, type SemesterRoadmapRow, type PrereqIssue } from './reform-lab';
-import { profileFor } from './public-profile';
+import { excerptFor } from './public-profile';
 
 export interface PrescriptionData {
   meta: {
@@ -47,15 +47,15 @@ export interface PrescriptionData {
 export function buildPrescription(majorKey: string, jobId?: string, semesterCapRaw?: number): PrescriptionData {
   const semesterCap = Math.min(24, Math.max(2, Math.round(Number(semesterCapRaw) || 8)));
   const moat = moatDetail(majorKey);
-  const prof = profileFor(moat.summary.code);
+  const prof = excerptFor(moat.summary.code);
   const name = moat.summary.name;
   const resolved = resolveMajorCoursesWithPlan(majorKey);
 
-  // 选择处方参照岗位：未指定时选与该专业当前有效课程匹配分最高的演示岗位
+  // 选择处方参照岗位：未指定时选与该专业当前有效课程匹配分最高的演示岗位（分数预计算一次）
   let focusJob = coreJobs.find((j) => j.id === jobId || j.title === jobId);
   if (!focusJob) {
     const cList = resolved.courses.length ? resolved.courses : (prof?.courses || []);
-    focusJob = [...coreJobs].sort((a, b) => jobMatchPercent(cList, b) - jobMatchPercent(cList, a))[0];
+    focusJob = coreJobs.map((j) => ({ j, score: jobMatchPercent(cList, j) })).sort((a, b) => b.score - a.score)[0].j;
   }
   const gap = computeSkillGap(majorKey, focusJob.id);
 

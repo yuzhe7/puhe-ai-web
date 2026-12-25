@@ -10,12 +10,16 @@ import {
 } from './dataset';
 import type { Major, Job, Course } from './types';
 import { alignScore, charCosine } from './graph';
-import { profileFor } from './public-profile';
+import { excerptFor } from './public-profile';
 import { catalogList } from './job-market';
 import { getActiveSchoolPlan } from './school-plans';
 import { inferSemester, prereqsFor, type ParsedCourse } from './course-meta';
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+
+const skillByName = new Map(coreSkills.map((s) => [s.name, s]));
+const courseByName = new Map(coreCourses.map((c) => [c.name, c]));
+const kpByName = new Map(coreKps.map((k) => [k.name, k]));
 
 export function jobCatalog() {
   return {
@@ -24,45 +28,85 @@ export function jobCatalog() {
   };
 }
 
-/** 课程名 → 技能的真实契合度（0..1）：课程名/别名直接做二元余弦与子串匹配，叠加已登记课程的知识点原生对齐；避免把技能别名自相似度带进底分 */
-export function courseSkillFit(courseName: string, s: { name: string; aliases: string[] }): number {
+type SkillLike = { name: string; aliases: string[] };
+type SkillFitMeta = {
+  terms: string[];
+  lowerTerms: string[];
+  domainChecks: { wLower: string; score: number }[];
+};
+const skillMetaWeak = new WeakMap<object, SkillFitMeta>();
+const fitResultWeak = new WeakMap<object, Map<string, number>>();
+const courseLowerCache = new Map<string, { cl: string; kps: { kp: string; aliases: string[] }[] }>();
+
+function getSkillMeta(s: SkillLike): SkillFitMeta {
+  const hit = skillMetaWeak.get(s as object);
+  if (hit) return hit;
   const terms = [s.name, ...s.aliases].filter(Boolean);
-  const cl = courseName.toLowerCase();
-  let best = 0;
-  for (const t of terms) {
-    const tl = t.toLowerCase();
-    if (tl.length >= 2 && cl.includes(tl)) best = Math.max(best, tl.length <= 2 ? 0.86 : 0.95);
-    else if (cl.length >= 3 && tl.includes(cl)) best = Math.max(best, 0.88);
-    best = Math.max(best, charCosine(courseName, t));
-  }
-  // 领域词元匹配：把「SQL与数据库优化」拆成 SQL + 数据库（剥离「优化/设计/应用」等通用后缀），
-  // 让「数据库原理与应用」「Linux操作系统」等官网摘录长课名也能凭领域核心词命中技能，而不只依赖整串包含。
+  const lowerTerms = terms.map((t) => t.toLowerCase());
+  const domainChecks: SkillFitMeta['domainChecks'] = [];
   for (const t of terms) {
     for (const raw of t.split(/[与及和\/\-\s+、]+/)) {
       const tok = raw.replace(/(优化|建模|设计|技术|应用|开发|整定|仿真)$/, '');
       if (tok.length >= 2 && tok !== raw || raw.length >= 2 && !/(应用|技术|管理|工程|设计|规范)$/.test(raw)) {
         const w = tok.length >= 2 ? tok : raw;
-        if (w.length >= 2 && cl.includes(w.toLowerCase())) best = Math.max(best, w.length <= 3 ? 0.82 : 0.88);
+        if (w.length >= 2) domainChecks.push({ wLower: w.toLowerCase(), score: w.length <= 3 ? 0.82 : 0.88 });
       }
     }
   }
-  const cd = coreCourses.find((c) => c.name === courseName);
-  if (cd) {
-    for (const kp of cd.knowledgePoints) {
-      const kpObj = coreKps.find((k) => k.name === kp);
-      // 原生 alignScore 的第二个参数是知识点自身的别名（不能传技能别名，否则自相似度产生底分）
-      best = Math.max(best, alignScore(kp, kpObj?.aliases || [], s.name));
-    }
-  }
-  // 字二元余弦天然存在 0.2–0.39 的字面噪声底分（如「数据结构」与「临床数据处理」共享「数据」二字）；
-  // 低于 0.42 视为无实质契合，避免技能数少的岗位靠「全面微弱蹭分」在匹配率上虚高。
-  const v = Math.min(1, best);
-  return v >= 0.42 ? v : 0;
+  const meta = { terms, lowerTerms, domainChecks };
+  skillMetaWeak.set(s as object, meta);
+  return meta;
 }
+
+function getCourseLowerKps(courseName: string) {
+  const hit = courseLowerCache.get(courseName);
+  if (hit) return hit;
+  const cd = courseByName.get(courseName);
+  const kps = cd ? cd.knowledgePoints.map((kp) => ({ kp, aliases: kpByName.get(kp)?.aliases || [] })) : [];
+  const out = { cl: courseName.toLowerCase(), kps };
+  courseLowerCache.set(courseName, out);
+  return out;
+}
+
+/** 课程名 → 技能的真实契合度（0..1）：课程名/别名直接做二元余弦与子串匹配，叠加已登记课程的知识点原生对齐；避免把技能别名自相似度带进底分 */
+export function courseSkillFit(courseName: string, s: SkillLike): number {
+  let bucket = fitResultWeak.get(s as object);
+  const cached = bucket?.get(courseName);
+  if (cached !== undefined) return cached;
+  const { terms, lowerTerms, domainChecks } = getSkillMeta(s);
+  const { cl, kps } = getCourseLowerKps(courseName);
+  let best = 0;
+  for (let i = 0; i < terms.length; i += 1) {
+    const tl = lowerTerms[i];
+    if (tl.length >= 2 && cl.includes(tl)) best = Math.max(best, tl.length <= 2 ? 0.86 : 0.95);
+    else if (cl.length >= 3 && tl.includes(cl)) best = Math.max(best, 0.88);
+    best = Math.max(best, charCosine(courseName, terms[i]));
+  }
+  // 领域词元匹配：把「SQL与数据库优化」拆成 SQL + 数据库（剥离「优化/设计/应用」等通用后缀）
+  for (const d of domainChecks) {
+    if (cl.includes(d.wLower)) best = Math.max(best, d.score);
+  }
+  for (const k of kps) {
+    // 原生 alignScore 的第二个参数是知识点自身的别名（不能传技能别名，否则自相似度产生底分）
+    best = Math.max(best, alignScore(k.kp, k.aliases, s.name));
+  }
+  // 字二元余弦天然存在 0.2–0.39 的字面噪声底分；低于 0.42 视为无实质契合。
+  const v = Math.min(1, best);
+  const result = v >= 0.42 ? v : 0;
+  if (!bucket) { bucket = new Map(); fitResultWeak.set(s as object, bucket); }
+  bucket.set(courseName, result);
+  return result;
+}
+
+const jobSkillsWeak = new WeakMap<Job, (typeof coreSkills)[number][]>();
 
 /** 任意课程名列表对目标岗位的技能覆盖加权匹配率（0-100） */
 export function jobMatchPercent(courseNames: string[], job: Job): number {
-  const sks = job.skills.map((sn) => coreSkills.find((s) => s.name === sn)).filter((s): s is NonNullable<typeof s> => Boolean(s));
+  let sks = jobSkillsWeak.get(job);
+  if (!sks) {
+    sks = job.skills.map((sn) => skillByName.get(sn)).filter((s): s is NonNullable<typeof s> => Boolean(s));
+    jobSkillsWeak.set(job, sks);
+  }
   if (!sks.length || !courseNames.length) return 0;
   let wSum = 0, vSum = 0;
   for (const s of sks) {
@@ -95,28 +139,37 @@ export interface ResolvedMajorCourses {
   planStamp: string;
 }
 
+const resolvedPlanCache = new Map<string, ResolvedMajorCourses>();
+
 export function resolveMajorCoursesWithPlan(majorKey: string): ResolvedMajorCourses {
   const major = coreMajors.find((m) => m.name === majorKey || m.code === majorKey)
     || coreMajors.find((m) => m.name.includes(majorKey));
   const code = major ? major.code : (catalogList.find(([c, n]) => c === majorKey || n === majorKey || n.includes(majorKey))?.[0] || '080901');
   const mObj = major || coreMajors[0];
 
-  // 1. 最高优先级：用户已导入并启用的校本培养方案
+  // 1. 最高优先级：用户已导入并启用的校本培养方案（mtime 缓存后内存判定）
   const sp = getActiveSchoolPlan(code);
+  const planStamp = sp ? `${sp.id}:${sp.courses.length}:${sp.createdAt}` : 'builtin';
+  const cacheKey = JSON.stringify([majorKey, code, planStamp]);
+  const hit = resolvedPlanCache.get(cacheKey);
+  if (hit) return hit;
+
   if (sp && sp.courses.length) {
     const creditMap = new Map(sp.courses.map((c) => [c.name, c.credits]));
     const hoursMap = new Map(sp.courses.map((c) => [c.name, c.hours]));
     const semMap = new Map(sp.courses.map((c) => [c.name, c.semester]));
-    return {
+    const out: ResolvedMajorCourses = {
       major: mObj, courses: sp.courses.map((c) => c.name),
       courseOrigin: `校本培养方案（${sp.source}）`, code,
       creditMap, hoursMap, semMap, schoolPlanId: sp.id,
-      planStamp: `${sp.id}:${sp.courses.length}:${sp.createdAt}`,
+      planStamp,
     };
+    resolvedPlanCache.set(cacheKey, out);
+    return out;
   }
 
-  // 2. 公开摘录或主引擎课程
-  const prof = profileFor(code);
+  // 2. 公开摘录或主引擎课程（轻量课表解析，不触发全量课程对齐）
+  const prof = excerptFor(code);
   let courses: string[];
   let courseOrigin: string;
   if (major) {
@@ -137,7 +190,9 @@ export function resolveMajorCoursesWithPlan(majorKey: string): ResolvedMajorCour
     hoursMap.set(cn, cd?.hours ?? 32);
     semMap.set(cn, inferSemester(cn));
   }
-  return { major: mObj, courses, courseOrigin, code, creditMap, hoursMap, semMap, schoolPlanId: null, planStamp: 'builtin' };
+  const out: ResolvedMajorCourses = { major: mObj, courses, courseOrigin, code, creditMap, hoursMap, semMap, schoolPlanId: null, planStamp: 'builtin' };
+  resolvedPlanCache.set(cacheKey, out);
+  return out;
 }
 
 export interface SkillGapPoint {
@@ -184,7 +239,7 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
   if (hitCache) return { ...hitCache, focusJob: { id: focusJob.id, title: focusJob.title } };
 
   const indJobs = coreJobs.filter((j) => j.industry === industry);
-  const courseKps = new Map(coreCourses.map((c) => [c.name, c.knowledgePoints]));
+  const courseSet = new Set(courses);
 
   const points: SkillGapPoint[] = coreSkills.map((s) => {
     const mentions = indJobs.filter((j) => j.skills.includes(s.name)).length;
@@ -198,7 +253,7 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
     }
     const y = Math.round(clamp(best * 100, 0, 100));
     const rankedCands = coreCourses
-      .filter((c) => !courses.includes(c.name))
+      .filter((c) => !courseSet.has(c.name))
       .map((c) => ({ name: c.name, credits: c.credits, hours: c.hours, fit: courseSkillFit(c.name, s) }))
       .sort((a, b) => b.fit - a.fit);
     const strongCands = rankedCands.filter((c) => c.fit >= 0.5).slice(0, 3);
@@ -248,7 +303,7 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
   if (keepCourses.length < 3) {
     // 用覆盖分最高的现有课程补足「核心保持」参照，避免清单空泛
     const rankedOwn = courses
-      .map((cn) => ({ cn, score: points.reduce((mx, p) => mx + (p.y > 0 ? courseSkillFit(cn, coreSkills.find((s) => s.name === p.name)!) : 0), 0) / Math.max(1, points.length) }))
+      .map((cn) => ({ cn, score: points.reduce((mx, p) => mx + (p.y > 0 ? courseSkillFit(cn, skillByName.get(p.name)!) : 0), 0) / Math.max(1, points.length) }))
       .sort((a, b) => b.score - a.score);
     for (const r of rankedOwn) {
       if (keepCourses.length >= 5) break;
@@ -475,12 +530,12 @@ export function optimizeKnapsack(jobId: string | undefined, budgetRaw: number, b
     contrib.set(c.name, targetSkills.map((s) => clamp(courseSkillFit(c.name, s) * 1.05)));
   }
 
-  // 边际去重线性化：按单课总分降序，将已被前序高价值课覆盖的边际扣除，避免多门同质课重复计满
-  const ordered = [...poolCourses].sort((a, b) => {
-    const sa = contrib.get(a.name)!.reduce((s, v, i) => s + v * targetSkills[i].demand, 0);
-    const sb = contrib.get(b.name)!.reduce((s, v, i) => s + v * targetSkills[i].demand, 0);
-    return sb - sa;
-  });
+  // 边际去重线性化：按单课总分降序（分数预计算一次，避免 sort 比较器内重复 reduce）
+  const totalWeight = new Map<string, number>();
+  for (const c of poolCourses) {
+    totalWeight.set(c.name, contrib.get(c.name)!.reduce((s, v, i) => s + v * targetSkills[i].demand, 0));
+  }
+  const ordered = [...poolCourses].sort((a, b) => totalWeight.get(b.name)! - totalWeight.get(a.name)!);
   const accCover = targetSkills.map((sk) => baseResolved
     ? clamp(baseResolved.courses.reduce((mx, cn) => Math.max(mx, courseSkillFit(cn, sk)), 0) * 1.05)
     : 0);

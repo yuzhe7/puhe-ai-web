@@ -213,6 +213,7 @@ export interface MoatRow {
 }
 
 const moatCache = new Map<string, MoatRow>();
+const moatDetailCache = new Map<string, MoatDetail>();
 
 export function moatForCode(code: string, sector: JobSector = 'all'): MoatRow {
   const key = `${sector}|${code}`;
@@ -366,14 +367,17 @@ export interface MoatDetail {
 
 export function moatDetail(key: string, sector: JobSector = 'all'): MoatDetail {
   const validSector = SECTOR_OPTIONS.some((s) => s.key === sector) ? sector : 'all';
-  const pool = poolFor(validSector);
   const code = nameByCode.has(key) ? key : (codeByName.get(key) || catalogList.find(([, n]) => n.includes(key))?.[0] || '080901');
+  const cacheKey = `${code}|${validSector}`;
+  const cached = moatDetailCache.get(cacheKey);
+  if (cached) return cached;
+  const pool = poolFor(validSector);
   const xp = pool.expandedIndex.get(code) || [];
   const exactSet = new Set((pool.exactIndex.get(code) || []).map((u) => u.id));
   const s = moatForCode(code, validSector);
   const breadthRaw = clamp01(Math.log2(xp.length + 1) / Math.log2(61));
   const exclRaw = xp.length ? clamp01(1 - (s.avgAccepted - 1) / 10) : 0;
-  return {
+  const out: MoatDetail = {
     summary: s,
     coMajors: coOccurrence(code, 10, validSector),
     graph: competitionGraph(code, validSector),
@@ -406,6 +410,8 @@ export function moatDetail(key: string, sector: JobSector = 'all'): MoatDetail {
     },
     parserMeta: PARSER_META,
   };
+  moatDetailCache.set(cacheKey, out);
+  return out;
 }
 
 /** 统招资格门槛 × 本校公开课程摘录支撑 */
@@ -519,18 +525,76 @@ const CONDITION_CHECKS: {
   { key: 'fresh', label: '应届毕业生身份', kind: 'policy', has: (s) => s.isFresh, re: /高校毕业生|应届/, labelFn: () => '限应届/择业期内高校毕业生', hint: '确认应届/择业期身份（公告对高校毕业生含择业期的界定以原文为准）' },
 ];
 
-function hardFailReason(u: PoolItem, s: StudentProfileInput): { key: string; label: string; kind: 'hard' | 'policy' } | null {
-  for (const c of CONDITION_CHECKS) {
+/* ---- 位掩码资格判定：把 9 项资格/身份条件 + 性别(2) + 户籍编码为 12 位整数 ----
+ * 岗位的 testMask 表示「该岗位考核哪些条件」（教师资格证入职后豁免已在预计算中剔除）；
+ * 学生的 lackMask 表示「该学生缺失哪些条件」。`(testMask & lackMask) !== 0` 与逐项正则判断严格等价，
+ * 最低置位 bit 即原顺序下的首个阻断原因。正则只在预计算每个岗位时跑一次，学生查询零正则。 */
+const TEACHER_EXEMPT_RE = /入职后|聘用后|试用期内|上岗后|一年内取得|两年内取得|报名时不作要求/;
+const TEACHER_PAID_RE = /报名时已取得/;
+const MALE_ONLY_RE = /限男性/;
+const FEMALE_ONLY_RE = /限女性/;
+const HUKOU_RE = /户籍|生源/;
+const SOFT_SERVICE_RE = /最低服务期限|服务期限/;
+const SOFT_GRASS_RE = /定向招聘|服务基层|退役|志愿者|随军家属|工作经历|教学经历/;
+const SOFT_QUAL_RE = /执业资格|职称|职业资格/;
+const SOFT_QUAL_EXCLUDE_RE = /执业医师|护士/;
+
+type FailInfo = { key: string; label: string; kind: 'hard' | 'policy' };
+const BIT_FAIL: FailInfo[] = [
+  ...CONDITION_CHECKS.map((c) => ({ key: c.key, label: c.label, kind: c.kind })),
+  { key: 'gender', label: '性别限定（该岗限男性）', kind: 'policy' },
+  { key: 'gender', label: '性别限定（该岗限女性）', kind: 'policy' },
+  { key: 'hukou', label: '户籍/生源地限制（非本地生源）', kind: 'policy' },
+];
+
+function computeLackMask(s: StudentProfileInput): number {
+  let mask = 0;
+  for (let i = 0; i < CONDITION_CHECKS.length; i += 1) {
+    if (!CONDITION_CHECKS[i].has(s)) mask |= (1 << i);
+  }
+  if (s.gender === 'female') mask |= (1 << 9);
+  if (s.gender === 'male') mask |= (1 << 10);
+  if (s.hasLocalHukou === false) mask |= (1 << 11);
+  return mask;
+}
+
+type EligMeta = {
+  testMask: number;
+  degreeOk: boolean;
+  sectorKey: Exclude<JobSector, 'all'>;
+  sectorLabel: string;
+  notes: string[];
+};
+const eligMetaWeak = new WeakMap<PoolItem, EligMeta>();
+
+function eligMeta(u: PoolItem): EligMeta {
+  const hit = eligMetaWeak.get(u);
+  if (hit) return hit;
+  let testMask = 0;
+  for (let i = 0; i < CONDITION_CHECKS.length; i += 1) {
+    const c = CONDITION_CHECKS[i];
     if (c.re.test(u.other)) {
-      // 特殊豁免：公告写明「入职后/聘用后 N 年内取得」教师资格证，应届生可先报后考
-      if (c.key === 'teacherCert' && /入职后|聘用后|试用期内|上岗后|一年内取得|两年内取得|报名时不作要求/.test(u.other) && !/报名时已取得/.test(u.other)) continue;
-      if (!c.has(s)) return { key: c.key, label: c.label, kind: c.kind };
+      if (c.key === 'teacherCert' && TEACHER_EXEMPT_RE.test(u.other) && !TEACHER_PAID_RE.test(u.other)) continue;
+      testMask |= (1 << i);
     }
   }
-  if (/限男性/.test(u.other) && s.gender === 'female') return { key: 'gender', label: '性别限定（该岗限男性）', kind: 'policy' };
-  if (/限女性/.test(u.other) && s.gender === 'male') return { key: 'gender', label: '性别限定（该岗限女性）', kind: 'policy' };
-  if (/户籍|生源/.test(u.other) && s.hasLocalHukou === false) return { key: 'hukou', label: '户籍/生源地限制（非本地生源）', kind: 'policy' };
-  return null;
+  if (MALE_ONLY_RE.test(u.other)) testMask |= (1 << 9);
+  if (FEMALE_ONLY_RE.test(u.other)) testMask |= (1 << 10);
+  if (HUKOU_RE.test(u.other)) testMask |= (1 << 11);
+  const notes: string[] = [];
+  if (SOFT_SERVICE_RE.test(u.other)) notes.push('有最低服务期约束');
+  if (SOFT_GRASS_RE.test(u.other)) notes.push('含定向/基层/经历类条件，需核对原文');
+  if (SOFT_QUAL_RE.test(u.other) && !SOFT_QUAL_EXCLUDE_RE.test(u.other)) notes.push('需核对职业资格/职称要求');
+  const sectorKey = classifySector(u.post, u.unit, u.other, u.catHint);
+  const out: EligMeta = {
+    testMask,
+    degreeOk: degreeForUG(u.degree),
+    sectorKey,
+    sectorLabel: SECTOR_LABEL[sectorKey],
+    notes,
+  };
+  eligMetaWeak.set(u, out);
+  return out;
 }
 
 function majorMatchKind(u: PoolItem, code: string): '精确代码命中' | '专业类扩展命中' | '不限专业' | null {
@@ -538,6 +602,12 @@ function majorMatchKind(u: PoolItem, code: string): '精确代码命中' | '专�
   if (u.expandedCodes.includes(code)) return '专业类扩展命中';
   if (u.unlimited) return '不限专业';
   return null;
+}
+
+let basePoolCache: PoolItem[] | null = null;
+function getBasePool(): PoolItem[] {
+  if (!basePoolCache) basePoolCache = ugJobs.map((u) => ({ ...u, sourceLabel: '石家庄2026统招', catHint: '' }));
+  return basePoolCache;
 }
 
 let importedPoolCache: PoolItem[] | null = null;
@@ -567,22 +637,23 @@ export function studentEligibility(input: StudentProfileInput): EligibilityResul
   const sector: JobSector = SECTOR_OPTIONS.some((s) => s.key === input.sector) ? (input.sector as JobSector) : 'all';
   const code = nameByCode.has(input.majorKey) ? input.majorKey : (codeByName.get(input.majorKey) || '080901');
   const majorName = nameByCode.get(code) || code;
-  const baseItems: PoolItem[] = ugJobs.map((u) => ({ ...u, sourceLabel: '石家庄2026统招', catHint: '' }));
+  const baseItems = getBasePool();
   const impItems = input.includeImported ? importedPool() : [];
-  const combined = [...impItems, ...baseItems]; // 勾选并入外部导入时，把导入岗位排在池首便于在前 80 条样本中优先看到
-  const filtered = sector === 'all' ? combined : combined.filter((u) => classifySector(u.post, u.unit, u.other, u.catHint) === sector);
+  const combined = impItems.length ? [...impItems, ...baseItems] : baseItems; // 勾选并入外部导入时，导入岗位排池首
+  const filtered = sector === 'all' ? combined : combined.filter((u) => eligMeta(u).sectorKey === sector);
 
-  let majorMatchedRows = 0, majorMatchedHeadcount = 0;
+  const lackMask = computeLackMask(input);
+  let majorMatchedRows = 0, majorMatchedHeadcount = 0, gradExcluded = 0;
   let exact = 0, classOnly = 0, unlimited = 0;
   const failMap = new Map<string, { label: string; kind: 'hard' | 'policy'; count: number; ruleKey?: string }>();
   const softMap = new Map<string, number>();
-  const passed: { u: PoolItem; matchKind: string }[] = [];
+  const passed: { u: PoolItem; matchKind: string; sectorLabel: string; notes: string[] }[] = [];
+  const matched: { m: EligMeta }[] = [];
   const sectorCount = new Map<string, number>();
 
   for (const u of filtered) {
-    if (!degreeForUG(u.degree)) {
-      continue;
-    }
+    const m = eligMeta(u);
+    if (!m.degreeOk) { gradExcluded += 1; continue; }
     const mk = majorMatchKind(u, code);
     if (!mk) continue;
     majorMatchedRows += 1;
@@ -590,26 +661,24 @@ export function studentEligibility(input: StudentProfileInput): EligibilityResul
     if (mk === '精确代码命中') exact += 1;
     else if (mk === '专业类扩展命中') classOnly += 1;
     else unlimited += 1;
+    matched.push({ m });
 
-    const fail = hardFailReason(u, input);
-    if (fail) {
-      const prev = failMap.get(fail.key);
+    const failedBits = m.testMask & lackMask;
+    if (failedBits) {
+      // 最低置位 bit = 原硬条件循环顺序下的首个阻断原因
+      const b = 31 - Math.clz32(failedBits & -failedBits);
+      const info = BIT_FAIL[b];
+      const prev = failMap.get(info.key);
       if (prev) prev.count += 1;
-      else failMap.set(fail.key, { label: fail.label, kind: fail.kind, count: 1, ruleKey: fail.key });
+      else failMap.set(info.key, { label: info.label, kind: info.kind, count: 1, ruleKey: info.key });
     } else {
-      passed.push({ u, matchKind: mk });
-      const secLabel = SECTOR_LABEL[classifySector(u.post, u.unit, u.other, u.catHint)];
-      sectorCount.set(secLabel, (sectorCount.get(secLabel) || 0) + 1);
-      const notes: string[] = [];
-      if (/最低服务期限|服务期限/.test(u.other)) notes.push('有最低服务期约束');
-      if (/定向招聘|服务基层|退役|志愿者|随军家属|工作经历|教学经历/.test(u.other)) notes.push('含定向/基层/经历类条件，需核对原文');
-      if (/执业资格|职称|职业资格/.test(u.other) && !/执业医师|护士/.test(u.other)) notes.push('需核对职业资格/职称要求');
-      if (notes.length) for (const n of notes) softMap.set(n, (softMap.get(n) || 0) + 1);
-      (u as PoolItem & { _soft?: string[] })._soft = notes;
+      passed.push({ u, matchKind: mk, sectorLabel: m.sectorLabel, notes: m.notes });
+      sectorCount.set(m.sectorLabel, (sectorCount.get(m.sectorLabel) || 0) + 1);
+      for (const n of m.notes) softMap.set(n, (softMap.get(n) || 0) + 1);
     }
   }
 
-  // 「补哪一项最能解锁岗位」：假设只额外获得这一项条件，其余保持不变，精确重算可报数
+  // 「补哪一项最能解锁岗位」：在预匹配的候选集上用掩码重算，无正则扫描
   const eligibleNow = passed.length;
   const unlockDefs: { key: string; label: string; actionHint: string; apply: (s: StudentProfileInput) => StudentProfileInput }[] = [
     { key: 'teacherCert', label: '教师资格证', actionHint: '考取教师资格证（笔试+面试+认定，通常需 8–12 个月）', apply: (s) => ({ ...s, certs: [...new Set([...s.certs, 'teacherCert'])] }) },
@@ -623,30 +692,27 @@ export function studentEligibility(input: StudentProfileInput): EligibilityResul
   ];
   const unlockOpportunities = unlockDefs
     .map((d) => {
-      const nextInput = d.apply(input);
+      const nextLack = computeLackMask(d.apply(input));
       let after = 0;
-      for (const u of filtered) {
-        if (!degreeForUG(u.degree)) continue;
-        if (majorMatchKind(u, code) && !hardFailReason(u, nextInput)) after += 1;
-      }
+      for (const it of matched) if (!(it.m.testMask & nextLack)) after += 1;
       return { key: d.key, label: d.label, actionHint: d.actionHint, currentEligible: eligibleNow, afterEligible: after, unlockRows: Math.max(0, after - eligibleNow) };
     })
     .filter((x) => x.unlockRows > 0)
     .sort((a, b) => b.unlockRows - a.unlockRows);
 
   const headcount = passed.reduce((s, x) => s + x.u.count, 0);
-  const matchedJobs = passed.slice(0, 80).map(({ u, matchKind }) => ({
+  const matchedJobs = passed.slice(0, 80).map(({ u, matchKind, sectorLabel, notes }) => ({
     id: u.id, unit: u.unit, post: u.post, count: u.count, matchKind,
-    sectorLabel: SECTOR_LABEL[classifySector(u.post, u.unit, u.other, u.catHint)],
+    sectorLabel,
     ugText: u.ugText || '（原文未单列本科段）', other: u.other,
     url: u.url, urlKind: u.urlKind, sourceLabel: u.sourceLabel,
-    softNotes: (u as PoolItem & { _soft?: string[] })._soft || [],
+    softNotes: notes,
   }));
 
   return {
     majorCode: code, majorName,
     poolTotal: filtered.length,
-    poolNote: `当前检索池 ${filtered.length} 条（石家庄2026统招 2,371 条基线${input.includeImported ? ` + 外部导入 ${impItems.length} 条` : '，未勾选外部导入数据'}）${sector !== 'all' ? ` · 已限定「${SECTOR_OPTIONS.find((s) => s.key === sector)?.label}」` : ''} · 已剔除仅限研究生学历岗位 ${filtered.filter((u) => !degreeForUG(u.degree)).length} 条`,
+    poolNote: `当前检索池 ${filtered.length} 条（石家庄2026统招 2,371 条基线${input.includeImported ? ` + 外部导入 ${impItems.length} 条` : '，未勾选外部导入数据'}）${sector !== 'all' ? ` · 已限定「${SECTOR_OPTIONS.find((s) => s.key === sector)?.label}」` : ''} · 已剔除仅限研究生学历岗位 ${gradExcluded} 条`,
     majorMatchedRows, majorMatchedHeadcount,
     eligibleRows: passed.length, eligibleHeadcount: headcount,
     eligibleBreakdown: { exact, classOnly, unlimited },

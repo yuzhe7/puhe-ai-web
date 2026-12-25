@@ -29,13 +29,23 @@ function ensureDir() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
+let allCache: SchoolPlan[] | null = null;
+let allStamp = '';
+const activeCache = new Map<string, SchoolPlan | null>();
+
 function readAll(): SchoolPlan[] {
   try {
-    if (!fs.existsSync(FILE)) return [];
+    const st = fs.statSync(FILE);
+    const stamp = `${st.mtimeMs}:${st.size}`;
+    if (allCache && allStamp === stamp) return allCache;
     const raw = JSON.parse(fs.readFileSync(FILE, 'utf-8'));
-    return Array.isArray(raw) ? (raw as SchoolPlan[]) : [];
+    allCache = Array.isArray(raw) ? (raw as SchoolPlan[]) : [];
+    allStamp = stamp;
+    activeCache.clear();
+    return allCache;
   } catch {
-    return [];
+    if (!allCache || allStamp !== 'missing') { allCache = []; allStamp = 'missing'; activeCache.clear(); }
+    return allCache;
   }
 }
 
@@ -44,6 +54,9 @@ function writeAll(list: SchoolPlan[]) {
   const tmp = `${FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf-8');
   fs.renameSync(tmp, FILE);
+  allCache = null;
+  allStamp = '';
+  activeCache.clear();
 }
 
 function resolveMajor(majorKey: string): { code: string; name: string } {
@@ -53,7 +66,7 @@ function resolveMajor(majorKey: string): { code: string; name: string } {
 }
 
 export function listSchoolPlans(majorKey?: string): SchoolPlan[] {
-  const all = readAll().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const all = readAll().slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (!majorKey) return all;
   const code = resolveMajor(majorKey).code;
   return all.filter((p) => p.majorCode === code);
@@ -61,13 +74,17 @@ export function listSchoolPlans(majorKey?: string): SchoolPlan[] {
 
 export function getActiveSchoolPlan(majorKey: string): SchoolPlan | null {
   const m = resolveMajor(majorKey);
-  const all = readAll().filter((p) => p.majorCode === m.code);
-  return all.find((p) => p.active) || all.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] || null;
+  const cachedList = readAll(); // 先触发 mtime 失效检查
+  if (activeCache.has(m.code)) return activeCache.get(m.code)!;
+  const all = cachedList.filter((p) => p.majorCode === m.code);
+  const hit = all.find((p) => p.active) || all.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] || null;
+  activeCache.set(m.code, hit);
+  return hit;
 }
 
 export function saveSchoolPlan(input: { majorKey: string; title?: string; text?: string; courses?: ParsedCourse[]; source?: string; activate?: boolean }): SchoolPlan {
   const { code, name } = resolveMajor(input.majorKey);
-  const all = readAll();
+  const all = readAll().map((p) => ({ ...p }));
   const activate = input.activate !== false;
   const rawText = String(input.text || '').slice(0, 80_000);
   let courses: SchoolPlanCourse[] = [];
@@ -110,7 +127,7 @@ export function saveSchoolPlan(input: { majorKey: string; title?: string; text?:
 }
 
 export function updateSchoolPlan(id: string, action: 'activate' | 'deactivate' | 'delete' | 'updateCourses', courses?: ParsedCourse[]): boolean {
-  const all = readAll();
+  const all = readAll().map((p) => ({ ...p }));
   const idx = all.findIndex((p) => p.id === id);
   if (idx < 0) return false;
   if (action === 'delete') {

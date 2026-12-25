@@ -100,15 +100,67 @@ export function coreAlignments(courses: string[], majorName?: string): Alignment
 export { recordMeta } from './record-meta';
 export type { RecordMeta } from './record-meta';
 
-export function profileFor(key:string){
-  const match=catalog.find(([id,n])=>id===key || n===key);
+// 预建目录索引：保留 catalog 原始先后顺序（同名/代码首次出现优先，与原 find 语义一致）
+const catalogByKey=new Map<string,[string,string]>();
+for(const row of catalog){
+  const r=row as [string,string];
+  if(!catalogByKey.has(r[0])) catalogByKey.set(r[0],r);
+  if(!catalogByKey.has(r[1])) catalogByKey.set(r[1],r);
+}
+const coreCourseNames=new Set(coreCourses.map((c)=>c.name));
+const schoolMap=school as Record<string,string[]>;
+
+export type CourseExcerpt = {
+  code: string;
+  name: string;
+  url: string;
+  courses: string[];
+  courseOrigin: '本校课程摘录' | '目录推算课程';
+};
+
+const excerptCache=new Map<string,CourseExcerpt>();
+/**
+ * 轻量课表解析（不做 coreAlignments / ESCO / O*NET 规则匹配）：
+ * 供改革实验室、处方单等只需要课表/学分/课程来源/链接的纯计算调用方使用。
+ */
+export function excerptFor(key:string):CourseExcerpt|null{
+  const match=catalogByKey.get(key);
   if(!match) return null;
   const [code,name]=match;
-  const source=(school as Record<string,string[]>)[name];
+  const cached=excerptCache.get(code);
+  if(cached) return cached;
+  const source=schoolMap[name];
   const schoolCourses=Array.from(new Set((source?.[1] || '').replace(/等(课程)?$/,'').split(/、|，(?:以及)?/).map(s=>s.trim()).filter(Boolean)));
   // 883 种目录专业均可查看画像：无本校课程摘录时按目录推算口径映射现有课程池
-  const courseOrigin=schoolCourses.length ? '本校课程摘录' : '目录推算课程';
-  const courses=schoolCourses.length ? schoolCourses : deriveCourses(code, name, new Set(coreCourses.map((c)=>c.name)));
+  const courseOrigin:CourseExcerpt['courseOrigin']=schoolCourses.length ? '本校课程摘录' : '目录推算课程';
+  const courses=schoolCourses.length ? schoolCourses : deriveCourses(code, name, coreCourseNames);
+  const out:CourseExcerpt={code,name,url:source?.[0] || '',courses,courseOrigin};
+  excerptCache.set(code,out);
+  return out;
+}
+
+export type ProfileData = {
+  code: string;
+  name: string;
+  url: string;
+  courses: string[];
+  courseOrigin: '本校课程摘录' | '目录推算课程';
+  paths: { hits: string[]; ability: string; label: string; skill: string; soc: string; occupation: string; tasks: string[] }[];
+  alignments: Alignment[];
+  records: string[][];
+  units: number;
+  unlinked: string[];
+};
+
+const profileCache=new Map<string,ProfileData>();
+export function profileFor(key:string):ProfileData|null{
+  const match=catalogByKey.get(key);
+  if(!match) return null;
+  const [code,name]=match;
+  const cached=profileCache.get(code);
+  if(cached) return cached;
+  const ex=excerptFor(code)!;
+  const {courses,courseOrigin}=ex;
   const paths=rules.flatMap(([pattern,ability,label,soc])=>{
     const hits=courses.filter(c=>pattern.test(c));
     const skill=skills.get(label);
@@ -119,8 +171,10 @@ export function profileFor(key:string){
   const alignments=coreAlignments(courses, name);
   const records=byCode.get(code) || [];
   const linked=new Set([...paths.flatMap(p=>p.hits),...alignments.flatMap(a=>a.hits)]);
-  return {code,name,url:source?.[0] || '',courses,courseOrigin,paths,alignments,records,
+  const out={code,name,url:ex.url,courses,courseOrigin,paths,alignments,records,
     units:new Set(records.map(r=>r[1])).size,
     unlinked:courses.filter(c=>!linked.has(c))};
+  profileCache.set(code,out);
+  return out;
 }
-export type Profile=NonNullable<ReturnType<typeof profileFor>>;
+export type Profile=ProfileData;

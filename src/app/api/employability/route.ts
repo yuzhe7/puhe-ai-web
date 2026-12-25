@@ -105,11 +105,10 @@ export async function POST(req: NextRequest) {
         const topPosts = res.matchedJobs.slice(0, 40).map((m) => m.post).join(' ');
         const KW = ['Java','前端','软件','AI','算法','数据','大数据','嵌入式','电气','电网','水利','GIS','BIM','测试','芯片','半导体','智能制造','机器人','储能','光伏','无人机','时空','医学','临床','金融','教育','建造','合规','法律','网络'];
         const kwHits = (title: string) => KW.filter((w) => title.includes(w) && topPosts.includes(w)).length;
-        job = [...coreJobs].sort((a, b) => {
-          const sa = jobMatchPercent(courses, a) + Math.min(24, kwHits(a.title) * 6);
-          const sb = jobMatchPercent(courses, b) + Math.min(24, kwHits(b.title) * 6);
-          return sb - sa;
-        })[0];
+        job = coreJobs.map((j) => ({
+          j,
+          score: jobMatchPercent(courses, j) + Math.min(24, kwHits(j.title) * 6),
+        })).sort((a, b) => b.score - a.score)[0].j;
       }
       let recs: { skill: string; course: string; credits: number; fit: number; isNew?: boolean }[] = [];
       if (courses.length) {

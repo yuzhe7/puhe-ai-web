@@ -16,21 +16,34 @@ const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
  * 不缓存会造成 buildGraph('macro') 与自动寻优的明显卡顿。
  */
 const CACHE_LIMIT = 30000;
+// 规范知识点的 aliases 数组引用集合：绝大多数调用传入的是 knowledgePoints 内的同一引用，
+// 走二级 Map 零字符串拼接，避免原字符串键拼接触发 3 万上限全清悬崖。
+const canonicalAliasRefs = new Set(knowledgePoints.map((k) => k.aliases));
+const alignCanonicalCache = new Map<string, Map<string, number>>();
 const alignCache = new Map<string, number>();
 const topologyCache = new Map<string, number[]>();
 const majorKpCache = new Map<string, KnowledgePoint[]>();
 let similarityCache: SimilarityCell[] | null = null;
+let pairSimLookup: Map<string, SimilarityCell> | null = null;
+const pairSimCache = new Map<string, SimilarityCell>();
 const topRiskCache = new Map<string, { other: string; score: number } | null>();
 const crossMatchCache = new Map<string, number>();
+const bigramCache = new Map<string, { list: string[]; map: Map<string, number>; len: number }>();
+const charCosineCache = new Map<string, Map<string, number>>();
 
 /** 仅供测试 / 数据热更新时清空缓存 */
 export function clearGraphCaches() {
+  alignCanonicalCache.clear();
   alignCache.clear();
   topologyCache.clear();
   majorKpCache.clear();
   similarityCache = null;
+  pairSimLookup = null;
+  pairSimCache.clear();
   topRiskCache.clear();
   crossMatchCache.clear();
+  bigramCache.clear();
+  charCosineCache.clear();
 }
 
 /** 专业覆盖的知识点集合：图谱构建时会被 M×J 次重复扫描，先按专业缓存 */
@@ -131,13 +144,24 @@ function cellOf(A: Major, B: Major): SimilarityCell {
 
 /** 任意两个专业（含目录推算）的按需同质化评分 */
 export function pairSimilarity(aName: string, bName: string): SimilarityCell {
-  const found = similarityMatrix().find(
-    (c) => (c.a === aName && c.b === bName) || (c.a === bName && c.b === aName),
-  );
+  if (!pairSimLookup) {
+    pairSimLookup = new Map();
+    for (const c of similarityCache || similarityMatrix()) {
+      const k1 = `${c.a}\u0001${c.b}`, k2 = `${c.b}\u0001${c.a}`;
+      if (!pairSimLookup.has(k1)) pairSimLookup.set(k1, c);
+      if (!pairSimLookup.has(k2)) pairSimLookup.set(k2, c);
+    }
+  }
+  const key = `${aName}\u0001${bName}`;
+  const found = pairSimLookup.get(key);
   if (found) return found;
+  const cached = pairSimCache.get(key);
+  if (cached) return cached;
   const A = majors.find((m) => m.name === aName);
   const B = majors.find((m) => m.name === bName);
-  return A && B ? cellOf(A, B) : { a: aName, b: bName, jaccard: 0, knowledgeOverlap: 0, topology: 0, score: 0 };
+  const out = A && B ? cellOf(A, B) : { a: aName, b: bName, jaccard: 0, knowledgeOverlap: 0, topology: 0, score: 0 };
+  pairSimCache.set(key, out);
+  return out;
 }
 
 /** 任一专业在精选样本中的最高同质化对象。
@@ -205,18 +229,48 @@ export function bigrams(s: string): string[] {
   return out;
 }
 
-export function charCosine(a: string, b: string): number {
-  const A = bigrams(a), B = bigrams(b);
-  if (!A.length || !B.length) return 0;
+function bigramProfile(s: string): { list: string[]; map: Map<string, number>; len: number } {
+  const hit = bigramCache.get(s);
+  if (hit) return hit;
+  const list = bigrams(s);
   const map = new Map<string, number>();
-  A.forEach((x) => map.set(x, (map.get(x) || 0) + 1));
-  let dot = 0, nb = 0;
-  B.forEach((x) => {
-    const v = map.get(x) || 0;
-    if (v) { dot += v; map.set(x, v - 1); }
-    nb += 1;
-  });
-  return clamp(dot / Math.sqrt(A.length * nb));
+  list.forEach((x) => map.set(x, (map.get(x) || 0) + 1));
+  const out = { list, map, len: list.length };
+  if (bigramCache.size >= 60000) {
+    // 淘汰最早的少量键，避免全量 clear 造成毛刺
+    const it = bigramCache.keys();
+    for (let i = 0; i < 10000; i++) { const k = it.next().value; if (k === undefined) break; bigramCache.delete(k); }
+  }
+  bigramCache.set(s, out);
+  return out;
+}
+
+export function charCosine(a: string, b: string): number {
+  const inner = charCosineCache.get(a);
+  const cached = inner?.get(b);
+  if (cached !== undefined) return cached;
+  const A = bigramProfile(a), B = bigramProfile(b);
+  let out = 0;
+  if (A.len && B.len) {
+    // 严格复刻原版逐项扣减语义（含原版 dot += v 再 v-1 的整数行为），只省去重复 bigram 切分与建表开销
+    const rem = new Map(A.map);
+    let dot = 0;
+    for (let i = 0; i < B.list.length; i += 1) {
+      const x = B.list[i];
+      const v = rem.get(x) || 0;
+      if (v) { dot += v; rem.set(x, v - 1); }
+    }
+    out = clamp(dot / Math.sqrt(A.len * B.len));
+  }
+  if (charCosineCache.size >= 8000 && !inner) {
+    const oldest = charCosineCache.keys().next().value;
+    if (oldest !== undefined) charCosineCache.delete(oldest);
+  }
+  const bucket = inner || new Map<string, number>();
+  if (bucket.size >= 30000) bucket.clear();
+  bucket.set(b, out);
+  if (!inner) charCosineCache.set(a, bucket);
+  return out;
 }
 
 /** 跨域语义对齐分数：别名精确命中 > 别名相似度 > 字面相似度 > 技能词频先验 */
@@ -259,10 +313,30 @@ const ALIGN_RULES: [RegExp, RegExp, number][] = [
 ];
 
 export function alignScore(kpName: string, aliases: string[], skillName: string): number {
-  const key = `${kpName}\u0001${aliases.join('\u0002')}\u0001${skillName}`;
-  const cached = alignCache.get(key);
+  if (canonicalAliasRefs.has(aliases)) {
+    const bucket = alignCanonicalCache.get(kpName);
+    const cached = bucket?.get(skillName);
+    if (cached !== undefined) return cached;
+    const result = computeAlign(kpName, aliases, skillName);
+    const next = bucket || new Map<string, number>();
+    next.set(skillName, result);
+    alignCanonicalCache.set(kpName, next);
+    return result;
+  }
+  // 非规范别名数组（少数外部自定义调用）：保留含别名内容的精确键，分批淘汰而非全清
+  const customKey = kpName + '\u0001' + aliases.join('\u0002') + '\u0001' + skillName;
+  const cached = alignCache.get(customKey);
   if (cached !== undefined) return cached;
+  const result = computeAlign(kpName, aliases, skillName);
+  if (alignCache.size >= CACHE_LIMIT) {
+    const it = alignCache.keys();
+    for (let i = 0; i < 5000; i += 1) { const k = it.next().value; if (k === undefined) break; alignCache.delete(k); }
+  }
+  alignCache.set(customKey, result);
+  return result;
+}
 
+function computeAlign(kpName: string, aliases: string[], skillName: string): number {
   let best = charCosine(kpName, skillName) * 0.6;
   aliases.forEach((alias) => {
     best = Math.max(best, charCosine(alias, skillName) * 0.95);
@@ -272,12 +346,8 @@ export function alignScore(kpName: string, aliases: string[], skillName: string)
   ALIGN_RULES.forEach(([ra, rb, score]) => {
     if (ra.test(haystack) && rb.test(skillName)) best = Math.max(best, score);
   });
-  const result = +best.toFixed(3);
-  if (alignCache.size >= CACHE_LIMIT) alignCache.clear();
-  alignCache.set(key, result);
-  return result;
+  return +best.toFixed(3);
 }
-
 export function knowledgeGaps(courseName: string): GapItem[] {
   const course = courses.find((c) => c.name === courseName);
   if (!course) return [];
