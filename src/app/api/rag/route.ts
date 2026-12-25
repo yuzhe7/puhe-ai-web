@@ -14,8 +14,9 @@ export async function POST(req: NextRequest) {
     if (!query) return Response.json({ error: 'query 不能为空' }, { status: 400 });
     const topK = Math.round(safeNumber(body.topK, 1, LIMITS.TOPK_MAX, 5));
     const expanded = expandQuery(query);
-    const hits = retrieve(query, topK);
-    return Response.json({ query, expanded: expanded !== query ? expanded : null, stats: corpusStats(), hits });
+    const includeDerived = body.includeDerived === true;
+    const hits = retrieve(query, topK, { includeDerived });
+    return Response.json({ query, expanded: expanded !== query ? expanded : null, includeDerived, stats: corpusStats(), hits });
   } catch (e) {
     return serverError('rag', e);
   }

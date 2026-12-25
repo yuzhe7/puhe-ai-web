@@ -9,6 +9,8 @@ import {
 import { Card, SectionHeader, Badge, Loading, MarkdownLite, ProgressBar } from '@/components/ui';
 import { pathGraphOption } from '@/lib/charts';
 import { autoMatchJob } from '@/lib/major-context';
+import DraftBanner from '@/components/DraftBanner';
+import { loadDraft } from '@/lib/draft-store';
 import type { PathResult } from '@/lib/pathway';
 
 const EChart = dynamic(() => import('@/components/EChart'), { ssr: false, loading: () => <Loading /> });
@@ -62,6 +64,14 @@ export default function PathPage() {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const j = p.get('job'), m = p.get('major');
+    if (p.get('draft') === '1') {
+      const d = loadDraft();
+      if (d) {
+        setMajor(d.simMajorName); setJob(d.targetJobTitle);
+        setAutoHint(`已按处方单草稿带入目标岗位「${d.targetJobTitle}」，右侧为方案对应能力补强路径`);
+        return;
+      }
+    }
     if (j) setJob(j);
     if (m) setMajor(m);
     if (m && !j) void autoMatchJob(m, (value, hint) => { setJob(value); setAutoHint(hint); });
@@ -115,6 +125,7 @@ export default function PathPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
+      <DraftBanner currentPage="path" />
       <div className="tech-panel glow-border animate-fade-up rounded-2xl p-5 sm:p-6">
         <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">

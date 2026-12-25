@@ -133,7 +133,7 @@ export function sankeyOption(
 }
 
 export function graphOption(payload: GraphPayload, curLayer: string): EChartsOption {
-  return {
+  return ({
     textStyle: { fontFamily: FONT },
     tooltip: tooltip({
       formatter: (p: { dataType: string; data: Record<string, unknown> }) => {
@@ -181,7 +181,7 @@ export function graphOption(payload: GraphPayload, curLayer: string): EChartsOpt
       emphasis: { focus: 'adjacency', label: { show: true, fontSize: 11, fontWeight: 'bold' }, lineStyle: { width: 2.5, opacity: 0.85 } },
       lineStyle: { color: 'source', opacity: 0.28 },
     }],
-  };
+  }) as unknown as EChartsOption;
 }
 
 /** What-if 沙盘：现行方案 vs 改革方案 五维对比雷达 */

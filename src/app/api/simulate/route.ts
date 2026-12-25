@@ -4,7 +4,7 @@ import {
 } from '@/lib/simulator';
 import type { SimPlan } from '@/lib/simulator';
 import {
-  LIMITS, safeNumber, validMajor, validJob, validHours, validModules, validRemoved, serverError,
+  LIMITS, safeNumber, validMajor, validJob, validHours, validModules, validRemoved, validAddedCourses, serverError,
 } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -35,11 +35,12 @@ export async function POST(req: NextRequest) {
       hours: { ...base.hours, ...validHours(body.hours, major) },
       modules: validModules(body.modules),
       removed: validRemoved(body.removed, major),
+      addedCourses: validAddedCourses(body.addedCourses),
     };
     let trace: string[] = [];
     if (optimize) {
       const r = autoOptimize(major, targetJob, budget);
-      plan = r.plan;
+      plan = { ...r.plan, addedCourses: validAddedCourses(body.addedCourses) };
       trace = r.trace;
     }
     const result = simulate(plan);

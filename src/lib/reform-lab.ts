@@ -12,6 +12,8 @@ import type { Major, Job, Course } from './types';
 import { alignScore, charCosine } from './graph';
 import { profileFor } from './public-profile';
 import { catalogList } from './job-market';
+import { getActiveSchoolPlan } from './school-plans';
+import { inferSemester, prereqsFor, type ParsedCourse } from './course-meta';
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
@@ -33,6 +35,17 @@ export function courseSkillFit(courseName: string, s: { name: string; aliases: s
     else if (cl.length >= 3 && tl.includes(cl)) best = Math.max(best, 0.88);
     best = Math.max(best, charCosine(courseName, t));
   }
+  // 领域词元匹配：把「SQL与数据库优化」拆成 SQL + 数据库（剥离「优化/设计/应用」等通用后缀），
+  // 让「数据库原理与应用」「Linux操作系统」等官网摘录长课名也能凭领域核心词命中技能，而不只依赖整串包含。
+  for (const t of terms) {
+    for (const raw of t.split(/[与及和\/\-\s+、]+/)) {
+      const tok = raw.replace(/(优化|建模|设计|技术|应用|开发|整定|仿真)$/, '');
+      if (tok.length >= 2 && tok !== raw || raw.length >= 2 && !/(应用|技术|管理|工程|设计|规范)$/.test(raw)) {
+        const w = tok.length >= 2 ? tok : raw;
+        if (w.length >= 2 && cl.includes(w.toLowerCase())) best = Math.max(best, w.length <= 3 ? 0.82 : 0.88);
+      }
+    }
+  }
   const cd = coreCourses.find((c) => c.name === courseName);
   if (cd) {
     for (const kp of cd.knowledgePoints) {
@@ -41,7 +54,10 @@ export function courseSkillFit(courseName: string, s: { name: string; aliases: s
       best = Math.max(best, alignScore(kp, kpObj?.aliases || [], s.name));
     }
   }
-  return Math.min(1, best);
+  // 字二元余弦天然存在 0.2–0.39 的字面噪声底分（如「数据结构」与「临床数据处理」共享「数据」二字）；
+  // 低于 0.42 视为无实质契合，避免技能数少的岗位靠「全面微弱蹭分」在匹配率上虚高。
+  const v = Math.min(1, best);
+  return v >= 0.42 ? v : 0;
 }
 
 /** 任意课程名列表对目标岗位的技能覆盖加权匹配率（0-100） */
@@ -67,23 +83,61 @@ function resolveJob(idOrTitle?: string): Job {
   return coreJobs[0];
 }
 
-function resolveMajorCourses(majorKey: string): { major: Major; courses: string[]; courseOrigin: string; code: string } {
+export interface ResolvedMajorCourses {
+  major: Major;
+  courses: string[];
+  courseOrigin: string;
+  code: string;
+  creditMap: Map<string, number>;
+  hoursMap: Map<string, number>;
+  semMap: Map<string, number>;
+  schoolPlanId: string | null;
+  planStamp: string;
+}
+
+export function resolveMajorCoursesWithPlan(majorKey: string): ResolvedMajorCourses {
   const major = coreMajors.find((m) => m.name === majorKey || m.code === majorKey)
     || coreMajors.find((m) => m.name.includes(majorKey));
-  if (major) {
-    // 本校 37 专业若在精选库内，优先用本校公开课程摘录？保持主引擎一致性：精选专业用精选课程，非精选本校专业用 school 摘录
-    const isCurated62 = coreMajors.indexOf(major) < 62 || major.courses.length > 0;
-    const prof = profileFor(major.code);
-    if (prof && prof.courseOrigin === '本校课程摘录') {
-      return { major, courses: prof.courses, courseOrigin: '本校公开课程摘录', code: major.code };
-    }
-    void isCurated62;
-    return { major, courses: major.courses, courseOrigin: major.code ? '主引擎专业课程组合' : '目录推算', code: major.code };
+  const code = major ? major.code : (catalogList.find(([c, n]) => c === majorKey || n === majorKey || n.includes(majorKey))?.[0] || '080901');
+  const mObj = major || coreMajors[0];
+
+  // 1. 最高优先级：用户已导入并启用的校本培养方案
+  const sp = getActiveSchoolPlan(code);
+  if (sp && sp.courses.length) {
+    const creditMap = new Map(sp.courses.map((c) => [c.name, c.credits]));
+    const hoursMap = new Map(sp.courses.map((c) => [c.name, c.hours]));
+    const semMap = new Map(sp.courses.map((c) => [c.name, c.semester]));
+    return {
+      major: mObj, courses: sp.courses.map((c) => c.name),
+      courseOrigin: `校本培养方案（${sp.source}）`, code,
+      creditMap, hoursMap, semMap, schoolPlanId: sp.id,
+      planStamp: `${sp.id}:${sp.courses.length}:${sp.createdAt}`,
+    };
   }
-  const pair = catalogList.find(([c, n]) => c === majorKey || n === majorKey || n.includes(majorKey));
-  const key = pair ? pair[0] : '080901';
-  const prof = profileFor(key)!;
-  return { major: coreMajors[0], courses: prof.courses, courseOrigin: prof.courseOrigin, code: key };
+
+  // 2. 公开摘录或主引擎课程
+  const prof = profileFor(code);
+  let courses: string[];
+  let courseOrigin: string;
+  if (major) {
+    if (prof && prof.courseOrigin === '本校课程摘录') {
+      courses = prof.courses; courseOrigin = '本校公开课程摘录';
+    } else {
+      courses = major.courses; courseOrigin = '主引擎专业课程组合';
+    }
+  } else {
+    courses = prof?.courses || []; courseOrigin = prof?.courseOrigin || '目录推算';
+  }
+  const creditMap = new Map<string, number>();
+  const hoursMap = new Map<string, number>();
+  const semMap = new Map<string, number>();
+  for (const cn of courses) {
+    const cd = coreCourses.find((c) => c.name === cn);
+    creditMap.set(cn, cd?.credits ?? 2);
+    hoursMap.set(cn, cd?.hours ?? 32);
+    semMap.set(cn, inferSemester(cn));
+  }
+  return { major: mObj, courses, courseOrigin, code, creditMap, hoursMap, semMap, schoolPlanId: null, planStamp: 'builtin' };
 }
 
 export interface SkillGapPoint {
@@ -122,9 +176,9 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
   const industry = industryArg && coreJobs.some((j) => j.industry === industryArg) ? industryArg : focusJob.industry;
   const cacheKey = `${majorKey}|${industry}|${focusJob.id}`;
   // 主要信息随 focusJob 变，缓存按精确 key 存
-  const { major, courses, courseOrigin, code } = resolveMajorCourses(majorKey);
+  const { major, courses, courseOrigin, code, creditMap, hoursMap, planStamp } = resolveMajorCoursesWithPlan(majorKey);
   const mName = majorKey === code ? major.name : (coreMajors.find((m) => m.code === code)?.name || (catalogList.find(([c]) => c === code)?.[1] ?? major.name));
-  const fullKey = `${code}|${mName}|${industry}`;
+  const fullKey = `${code}|${mName}|${industry}|${planStamp}`;
   void cacheKey;
   const hitCache = skillGapCache.get(fullKey);
   if (hitCache) return { ...hitCache, focusJob: { id: focusJob.id, title: focusJob.title } };
@@ -185,7 +239,7 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
   for (const st of strongSkills) {
     for (const hn of st.hits.slice(0, 2)) {
       const cd = coreCourses.find((c) => c.name === hn);
-      const credits = cd?.credits ?? 2, hours = cd?.hours ?? 32;
+      const credits = creditMap.get(hn) ?? cd?.credits ?? 2, hours = hoursMap.get(hn) ?? cd?.hours ?? 32;
       if (!keepMap.has(hn)) keepMap.set(hn, { name: hn, credits, hours, skills: new Set() });
       keepMap.get(hn)!.skills.add(st.name);
     }
@@ -200,7 +254,7 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
       if (keepCourses.length >= 5) break;
       if (keepCourses.some((k) => k.name === r.cn)) continue;
       const cd = coreCourses.find((c) => c.name === r.cn);
-      keepCourses.push({ name: r.cn, credits: cd?.credits ?? 2, hours: cd?.hours ?? 32, skills: [] });
+      keepCourses.push({ name: r.cn, credits: creditMap.get(r.cn) ?? cd?.credits ?? 2, hours: hoursMap.get(r.cn) ?? cd?.hours ?? 32, skills: [] });
     }
   }
 
@@ -210,11 +264,11 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
     .map((cn) => {
       const cd = coreCourses.find((c) => c.name === cn);
       const bestFit = coreSkills.filter((s) => topDemandNames.has(s.name)).reduce((mx, s) => Math.max(mx, courseSkillFit(cn, s)), 0);
-      return { name: cn, credits: cd ? cd.credits : null, hours: cd ? cd.hours : null, fit: bestFit };
+      return { name: cn, credits: creditMap.get(cn) ?? (cd ? cd.credits : null), hours: hoursMap.get(cn) ?? (cd ? cd.hours : null), fit: bestFit };
     })
     .sort((a, b) => a.fit - b.fit)
     .slice(0, 6)
-    .map((r) => ({ name: r.name, credits: r.credits, hours: r.hours, reason: `在本专业课程中对目标行业高需求技能的相对直接关联最弱（最高匹配 ${r.fit.toFixed(2)}），建议核查学时占比或做项目化改造，不宜简单删减` }));
+    .map((r) => ({ name: r.name, credits: r.credits, hours: r.hours, reason: `在本专业课程中对目标行业高需求技能的相对直接关联最弱（最高匹配 ${r.fit.toFixed(2)}），建议核查学时占比或做项目化改造，不宜简单删减${r.credits === null ? '（未在导入课表或课程库中登记学分学时）' : ''}` }));
 
   const out: SkillGapResult = {
     majorName: mName, code, courseOrigin, industry,
@@ -233,7 +287,148 @@ export function computeSkillGap(majorKey: string, jobId?: string, industryArg?: 
   return out;
 }
 
-/* ---------------- 学分约束 0/1 背包精确 DP ---------------- */
+/* ---------------- 学分约束 0/1 背包精确 DP + 8 学期路线图与先修校验 ---------------- */
+
+export interface RoadmapAddItem { name: string; credits: number; hours?: number; targetSkill?: string; isNewModule?: boolean }
+export interface SemesterRoadmapRow {
+  semester: number;
+  label: string;
+  existingCourses: { name: string; credits: number }[];
+  existingCredits: number;
+  addedCourses: { name: string; credits: number; targetSkill?: string; isNewModule?: boolean }[];
+  addedCredits: number;
+  totalCreditsEst: number;
+  overCap: boolean;
+}
+export interface PrereqIssue {
+  course: string;
+  assignedSemester: number;
+  missingPrereqs: string[];
+  latePrereqs: { prereq: string; prereqSemester: number }[];
+  hint: string;
+}
+
+const SEM_LABEL = ['第 1 学期', '第 2 学期', '第 3 学期', '第 4 学期', '第 5 学期', '第 6 学期', '第 7 学期', '第 8 学期'];
+
+export function buildCourseRoadmap(
+  baseCourses: string[],
+  baseSemMap: Map<string, number>,
+  baseCreditMap: Map<string, number>,
+  addItems: RoadmapAddItem[],
+  semesterCapRaw = 8,
+): { semesterCap: number; semesters: SemesterRoadmapRow[]; issues: PrereqIssue[] } {
+  const semesterCap = Math.min(24, Math.max(2, Math.round(Number.isFinite(semesterCapRaw) ? semesterCapRaw : 8)));
+  const ctx = Array.from(new Set([...baseCourses, ...addItems.map((a) => a.name)]));
+  const prereqCache = new Map<string, string[]>();
+  for (const a of addItems) if (!prereqCache.has(a.name)) prereqCache.set(a.name, prereqsFor(a.name, ctx));
+
+  const placedSem = new Map<string, number>();
+  const semUsed = new Array(9).fill(0); // index 1..8
+  const existingBySem: { name: string; credits: number }[][] = Array.from({ length: 9 }, () => []);
+  const existingCredits = new Array(9).fill(0);
+  for (const bn of baseCourses) {
+    const s = Math.min(8, Math.max(1, Math.round(baseSemMap.get(bn) || inferSemester(bn))));
+    const cr = baseCreditMap.get(bn) ?? 2;
+    existingBySem[s].push({ name: bn, credits: cr });
+    existingCredits[s] += cr;
+  }
+
+  // 标准 Kahn 拓扑排序：新增课内部的先修课严格排在前面，同层按建议学期与学分排序
+  const byName = new Map(addItems.map((a) => [a.name, a]));
+  const indeg = new Map<string, number>(addItems.map((a) => [a.name, 0]));
+  const children = new Map<string, string[]>();
+  for (const a of addItems) {
+    const ps = new Set(prereqCache.get(a.name) || []);
+    for (const p of ps) {
+      if (byName.has(p)) {
+        indeg.set(a.name, (indeg.get(a.name) || 0) + 1);
+        children.set(p, [...(children.get(p) || []), a.name]);
+      }
+    }
+  }
+  const ready = addItems.filter((a) => (indeg.get(a.name) || 0) === 0).map((a) => a.name);
+  const ordered: RoadmapAddItem[] = [];
+  const sortReady = () => ready.sort((x, y) => {
+    const ax = byName.get(x)!, ay = byName.get(y)!;
+    return inferSemester(ax.name) - inferSemester(ay.name) || ay.credits - ax.credits || x.localeCompare(y, 'zh-CN');
+  });
+  sortReady();
+  while (ready.length) {
+    const cur = ready.shift()!;
+    ordered.push(byName.get(cur)!);
+    for (const nxt of children.get(cur) || []) {
+      indeg.set(nxt, (indeg.get(nxt) || 0) - 1);
+      if (indeg.get(nxt) === 0) ready.push(nxt);
+    }
+    sortReady();
+  }
+  for (const a of addItems) if (!ordered.includes(a)) ordered.push(a);
+
+  for (const a of ordered) {
+    const prereqs = prereqCache.get(a.name) || [];
+    let earliest = 2;
+    for (const p of prereqs) {
+      if (baseCourses.includes(p)) {
+        const bs = Math.round(baseSemMap.get(p) || inferSemester(p));
+        earliest = Math.max(earliest, Math.min(8, bs + 1));
+      } else if (placedSem.has(p)) {
+        earliest = Math.max(earliest, placedSem.get(p)! + 1);
+      }
+    }
+    const pref = Math.min(7, Math.max(2, inferSemester(a.name)));
+    earliest = Math.min(7, Math.max(earliest, Math.min(pref, 7)));
+    let chosen = -1;
+    for (let s = earliest; s <= 7; s += 1) {
+      const lateInside = prereqs.some((p) => !baseCourses.includes(p) && (placedSem.get(p) ?? 1) >= s);
+      if (!lateInside && semUsed[s] + a.credits <= semesterCap) { chosen = s; break; }
+    }
+    if (chosen < 0) {
+      // 预算约束内无法完全排下：放到第 2–7 学期中当前新增学分最少且满足内部先修顺序的学期
+      let bestSem = earliest, bestLoad = Infinity;
+      for (let s = earliest; s <= 7; s += 1) {
+        if (semUsed[s] < bestLoad) { bestLoad = semUsed[s]; bestSem = s; }
+      }
+      chosen = bestSem;
+    }
+    placedSem.set(a.name, chosen);
+    semUsed[chosen] += a.credits;
+  }
+
+  const semesters: SemesterRoadmapRow[] = [];
+  for (let s = 1; s <= 8; s += 1) {
+    const adds = ordered.filter((a) => placedSem.get(a.name) === s);
+    const addCreditsSum = +semUsed[s].toFixed(1);
+    semesters.push({
+      semester: s, label: SEM_LABEL[s - 1],
+      existingCourses: existingBySem[s],
+      existingCredits: +existingCredits[s].toFixed(1),
+      addedCourses: adds.map((a) => ({ name: a.name, credits: a.credits, targetSkill: a.targetSkill, isNewModule: a.isNewModule })),
+      addedCredits: addCreditsSum,
+      totalCreditsEst: +(existingCredits[s] + addCreditsSum).toFixed(1),
+      overCap: s >= 2 && s <= 7 && addCreditsSum > semesterCap,
+    });
+  }
+
+  const issues: PrereqIssue[] = [];
+  for (const a of ordered) {
+    const assigned = placedSem.get(a.name) || 5;
+    const prereqs = prereqCache.get(a.name) || [];
+    const missing = prereqs.filter((p) => !baseCourses.includes(p) && !placedSem.has(p));
+    const late = prereqs
+      .map((p) => ({ prereq: p, ps: baseCourses.includes(p) ? Math.round(baseSemMap.get(p) || inferSemester(p)) : (placedSem.get(p) || 1) }))
+      .filter((x) => x.ps >= assigned);
+    if (missing.length || late.length) {
+      issues.push({
+        course: a.name, assignedSemester: assigned,
+        missingPrereqs: missing, latePrereqs: late.map((x) => ({ prereq: x.prereq, prereqSemester: x.ps })),
+        hint: missing.length
+          ? `缺少先修课「${missing.join('、')}」，建议在第 1–${Math.max(1, assigned - 1)} 学期补修（或替换为通识选修/自学模块）后再修读`
+          : `先修课学期未前置，建议微调开课学期`,
+      });
+    }
+  }
+  return { semesterCap, semesters, issues };
+}
 
 export interface KnapsackResult {
   job: { id: string; title: string; industry: string; salary: string; skills: string[] };
@@ -241,7 +436,7 @@ export interface KnapsackResult {
   maxBudget: number;
   mode: 'standalone' | 'augment';
   baseMajor?: string;
-  selected: { name: string; credits: number; hours: number; value: number; matchedSkills: string[] }[];
+  selected: { name: string; credits: number; hours: number; value: number; matchedSkills: string[]; suggestedSemester?: number }[];
   usedCredits: number;
   usedHours: number;
   remainingCredits: number;
@@ -254,9 +449,12 @@ export interface KnapsackResult {
   afterMatch: number;
   packMatch: number;
   formulaNote: string;
+  semesterCap: number;
+  roadmap: SemesterRoadmapRow[];
+  prereqIssues: PrereqIssue[];
 }
 
-export function optimizeKnapsack(jobId: string | undefined, budgetRaw: number, baseMajorName?: string): KnapsackResult {
+export function optimizeKnapsack(jobId: string | undefined, budgetRaw: number, baseMajorName?: string, options?: { semesterCap?: number }): KnapsackResult {
   const job = resolveJob(jobId);
   const maxBudget = 40;
   const budget = Math.max(2, Math.min(maxBudget, Math.round(Number.isFinite(budgetRaw) ? budgetRaw : 12)));
@@ -265,6 +463,12 @@ export function optimizeKnapsack(jobId: string | undefined, budgetRaw: number, b
     .map((sn) => coreSkills.find((s) => s.name === sn))
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
+  // 增选模式下先解析基础课（支持已启用的校本培养方案）：候选池剔除已修课程，初始技能覆盖以基础课实测覆盖为起点，
+  // 确保背包优化的是「对现有课表的边际增益」而不是重复给学生已学过的课计满价值。
+  const baseResolved = baseMajorName ? resolveMajorCoursesWithPlan(baseMajorName) : null;
+  const baseSet = new Set(baseResolved ? baseResolved.courses : []);
+  const poolCourses = baseResolved ? coreCourses.filter((c) => !baseSet.has(c.name)) : coreCourses;
+
   // 每门课对每个目标技能的贡献度（0..1，词面+别名 alignScore）
   const contrib = new Map<string, number[]>();
   for (const c of coreCourses) {
@@ -272,12 +476,14 @@ export function optimizeKnapsack(jobId: string | undefined, budgetRaw: number, b
   }
 
   // 边际去重线性化：按单课总分降序，将已被前序高价值课覆盖的边际扣除，避免多门同质课重复计满
-  const ordered = [...coreCourses].sort((a, b) => {
+  const ordered = [...poolCourses].sort((a, b) => {
     const sa = contrib.get(a.name)!.reduce((s, v, i) => s + v * targetSkills[i].demand, 0);
     const sb = contrib.get(b.name)!.reduce((s, v, i) => s + v * targetSkills[i].demand, 0);
     return sb - sa;
   });
-  const accCover = new Array(targetSkills.length).fill(0);
+  const accCover = targetSkills.map((sk) => baseResolved
+    ? clamp(baseResolved.courses.reduce((mx, cn) => Math.max(mx, courseSkillFit(cn, sk)), 0) * 1.05)
+    : 0);
   const valueMap = new Map<string, number>();
   for (const c of ordered) {
     const cr = contrib.get(c.name)!;
@@ -334,19 +540,27 @@ export function optimizeKnapsack(jobId: string | undefined, budgetRaw: number, b
 
   const frontier = Array.from({ length: maxBudget - 1 }, (_, k) => ({ budget: k + 2, score: +(dp[k + 2] / 1000).toFixed(2) }));
 
-  const base = baseMajorName ? coreMajors.find((m) => m.name === baseMajorName || m.code === baseMajorName) : undefined;
   const packMatch = jobMatchPercent(picked.map((c) => c.name), job);
-  const beforeMatch = base ? jobMatchPercent(base.courses, job) : 0;
-  const afterNames = base ? Array.from(new Set([...base.courses, ...picked.map((c) => c.name)])) : picked.map((c) => c.name);
+  const beforeMatch = baseResolved ? jobMatchPercent(baseResolved.courses, job) : 0;
+  const afterNames = baseResolved ? Array.from(new Set([...baseResolved.courses, ...picked.map((c) => c.name)])) : picked.map((c) => c.name);
   const afterMatch = jobMatchPercent(afterNames, job);
+
+  const rm = buildCourseRoadmap(
+    baseResolved ? baseResolved.courses : [], baseResolved?.semMap || new Map(),
+    baseResolved?.creditMap || new Map(),
+    picked.map((c) => ({ name: c.name, credits: c.credits, hours: c.hours })),
+    options?.semesterCap ?? 8,
+  );
+  const semByName = new Map(rm.semesters.flatMap((s) => s.addedCourses.map((a) => [a.name, s.semester] as const)));
 
   return {
     job: { id: job.id, title: job.title, industry: job.industry, salary: job.salary, skills: job.skills },
-    budget, maxBudget, mode, baseMajor: base?.name,
+    budget, maxBudget, mode, baseMajor: baseResolved ? (baseResolved.major.code === baseResolved.code ? baseResolved.major.name : baseMajorName) : undefined,
     selected: picked.map((c) => ({
       name: c.name, credits: c.credits, hours: c.hours,
       value: +((valueMap.get(c.name) || 0) / 1000).toFixed(2),
       matchedSkills: targetSkills.filter((s, i) => contrib.get(c.name)![i] >= 0.65).map((s) => s.name),
+      suggestedSemester: semByName.get(c.name),
     })).sort((a, b) => b.value - a.value),
     usedCredits, usedHours, remainingCredits: +(budget - usedCredits).toFixed(1),
     dpScore: +(dp[budget] / 1000).toFixed(2),
@@ -354,7 +568,8 @@ export function optimizeKnapsack(jobId: string | undefined, budgetRaw: number, b
     greedyCredits,
     greedyBeaten: dp[budget] > greedyRaw,
     frontier, beforeMatch, afterMatch, packMatch,
-    formulaNote: '线性化边际价值 0/1 背包 DP：dp[b] = max(dp[b], dp[b−学分ᵢ] + 价值ᵢ)，学分与价值整数化后枚举全部可行组合取全局最大值（非近似贪心）；岗位匹配率按各目标技能的最佳课程契合度（courseSkillFit）加权平均。',
+    semesterCap: rm.semesterCap, roadmap: rm.semesters, prereqIssues: rm.issues,
+    formulaNote: `线性化边际价值 0/1 背包 DP：dp[b] = max(dp[b], dp[b−学分ᵢ] + 价值ᵢ)，学分与价值整数化后枚举全部可行组合取全局最大值（非近似贪心）；岗位匹配率按各目标技能的最佳课程契合度（courseSkillFit）加权平均。排课层额外施加单学期新增学分上限（默认 ${rm.semesterCap} 学分/学期）与先修课学期前置约束，超限与缺先修情况单独列示而不隐瞒。`,
   };
 }
 

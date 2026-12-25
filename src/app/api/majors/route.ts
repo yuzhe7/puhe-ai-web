@@ -5,6 +5,9 @@ import { crossSideMatch, topRiskOf } from '@/lib/graph';
 import { groupOf, majorMeta, MAJOR_GROUPS, MAJOR_SOURCES } from '@/lib/hot-majors';
 import { buildTaxonomy, classifyMajor, DISCIPLINE_CATEGORIES } from '@/lib/major-taxonomy';
 import { dataIntegrityReport, safeString, checkRateLimit, clientIp, rateLimitResponse } from '@/lib/validation';
+import schoolEvidence from '../../../../public/evidence/school.json';
+
+const SCHOOL_MAJOR_SET = new Set<string>(Object.keys(schoolEvidence));
 
 export const runtime = 'nodejs';
 
@@ -92,6 +95,7 @@ function createSnapshot() {
       // 主分类按教育部学科门类代码（前 2 位）统一重算，精选与推算同口径
       group: GATE_NAME[gate] || '交叉学科', sourceId: meta.sourceId, tag: meta.tag, heat: meta.heat,
       tier: isCurated ? '精选样本' : '目录推算',
+      isSchool: SCHOOL_MAJOR_SET.has(m.name),
       derivation: isCurated ? '' : derivationNote(m.code, m.name),
       // 口径分层：试点校抽样专业 vs 观察池 vs 全国目录推算
       scope: !isCurated ? '目录推算' : meta.sourceId === 'pilot' ? '试点校' : '观察池',

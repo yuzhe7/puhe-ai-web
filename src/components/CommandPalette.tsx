@@ -20,6 +20,7 @@ const NAV_CMDS: Cmd[] = [
   { id: 'n1', label: '总览驾驶舱', hint: '平台全景与核心指标', group: '导航', href: '/', icon: <LayoutDashboard size={15} />, keywords: 'home overview 首页 总览' },
   { id: 'n0', label: '专业目录', hint: '883 个专业 · 精选 / 目录推算', group: '导航', href: '/majors', icon: <BookOpen size={15} />, keywords: 'majors 专业 目录 绿牌 新增 热度 推算' },
   { id: 'n13', label: '就业证据实验室', hint: '护城河 · 技能缺口 · 背包优化 · 方案体检 · 国际对标', group: '导航', href: '/employability', icon: <ShieldCheck size={15} />, keywords: 'moat 护城河 就业 竞争 技能缺口 背包 选课 优化 处方单 培养方案 体检 国际 对标' },
+  { id: 'n15', label: '校本培养方案库', hint: '导入真实课表替代目录推算', group: '导航', href: '/plans', icon: <FileText size={15} />, keywords: '校本 培养方案 课表 导入 OCR plans 课程表' },
   { id: 'n14', label: '课程改革处方单（可导出）', hint: '一页纸处方单 · 导出 Word / PDF', group: '导航', href: '/employability/prescription', icon: <FileText size={15} />, keywords: '处方单 prescription 报告 导出 pdf word 课程改革' },
   { id: 'n2', label: '双侧三层图谱', hint: '交互式知识图谱浏览器', group: '导航', href: '/graph', icon: <Network size={15} />, keywords: 'graph 图谱 节点 关系' },
   { id: 'n3', label: '三维诊断工作台', hint: '宏观 / 中观 / 微观', group: '导航', href: '/diagnosis', icon: <ScanSearch size={15} />, keywords: 'diagnosis 诊断 同质化 偏差 缺口' },

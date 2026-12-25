@@ -14,6 +14,9 @@ import { simulate, baselinePlan, autoOptimize, generateSyllabus } from '../simul
 import { planPath } from '../pathway';
 import type { AgentCard, Layer, Side } from '../types';
 import { publicBenchmark, formatUsd, formatGrowth } from '../public-apis';
+import { moatDetail, SECTOR_OPTIONS } from '../job-market';
+import { computeSkillGap, optimizeKnapsack } from '../reform-lab';
+import { buildPrescription } from '../prescription';
 
 export interface ToolDef {
   name: string;
@@ -36,12 +39,13 @@ export const tools: ToolDef[] = [
       properties: {
         query: { type: 'string', description: '检索问题，建议使用领域关键词' },
         top_k: { type: 'number', description: '返回片段数量，默认 5' },
+        include_derived: { type: 'boolean', description: '是否包含 821 个目录推算专业的培养方案语料，默认 false（防检索噪声）' },
       },
       required: ['query'],
     },
     run: (args) => {
       const query = str(args.query, '产教融合');
-      const hits = retrieve(query, Math.min(8, Math.max(1, num(args.top_k, 5))));
+      const hits = retrieve(query, Math.min(8, Math.max(1, num(args.top_k, 5))), { includeDerived: args.include_derived === true });
       const content = hits.map((h, i) => `[${i + 1}] ${h.title}（${h.sourceType}，相关度 ${h.score}）\n${h.text}`).join('\n\n') || '未检索到相关证据。';
       return {
         content,
@@ -315,6 +319,154 @@ export const tools: ToolDef[] = [
       };
     },
   },
+  {
+    name: 'query_job_moat',
+    label: '测算专业就业护城河与竞争网络（统招公开证据）',
+    description: '基于石家庄 2026 事业单位统招 2,371 条岗位快照，计算指定专业的精确代码岗位数、含专业类扩展岗位数、竞争专业数与护城河指数，支持按岗位编制分层（全部/教育/医疗/综合管理/其他专技）纠偏。',
+    parameters: {
+      type: 'object',
+      properties: {
+        major: { type: 'string', description: '专业名称或 6 位专业代码（如：软件工程 或 080902）' },
+        sector: { type: 'string', enum: ['all', 'edu', 'med', 'mgmt', 'tech'], description: '岗位分层口径，默认 all（全量）' },
+      },
+      required: ['major'],
+    },
+    run: (args) => {
+      const sec = SECTOR_OPTIONS.some((s) => s.key === args.sector) ? str(args.sector) : 'all';
+      const d = moatDetail(str(args.major, '计算机科学与技术'), sec as 'all' | 'edu' | 'med' | 'mgmt' | 'tech');
+      const s = d.summary;
+      const content = [
+        `【就业护城河 · ${s.name}（${s.code}）· ${d.sectorLabel}】`,
+        `精确 6 位代码点名岗位 ${s.exactJobs} 条；含 4 位专业类代码扩展后共可报 ${s.expandedJobs} 条（其中仅靠专业类命中 ${s.classOnlyJobs} 条），另有不限专业岗位 ${d.unlimitedCount} 条全员可报。`,
+        `覆盖用人单位 ${s.units} 家，计划招聘 ${s.headcount} 人；平均每条岗位同时向 ${s.avgAccepted} 个本科专业开放，护城河指数 ${s.moatScore ?? '样本不足'}（机会广度 ${d.formula.breadth}、竞争排他度 ${d.formula.exclusivity}）。`,
+        `统招附加门槛占比 ${s.restrictShare}%；主要门槛标签：${s.tagsTop.slice(0, 5).join('、') || '无集中标签'}。`,
+        `竞争最激烈的对手专业：${d.coMajors.slice(0, 5).map((c) => `${c.name}（共同可报 ${c.coJobs} 岗，重叠 ${c.jobOverlapPct}%）`).join('；') || '暂无'}。`,
+        `同一专业各分层对照：${d.sectorStats.map((x) => `${x.label} ${x.count} 条(护城河 ${x.moatScore ?? '—'})`).join('；')}。`,
+        `数据来源：石家庄市 2026 年事业单位公开招聘岗位计划表本地快照（${d.parserMeta.version}），公开证据口径，非演示推算。`,
+      ].join('\n');
+      return {
+        content,
+        summary: `${s.name}（${d.sectorLabel}）可报 ${s.expandedJobs} 岗，护城河 ${s.moatScore ?? '—'}`,
+        card: {
+          kind: 'report',
+          title: `${s.name} · 就业护城河（${d.sectorLabel}）`,
+          payload: { rows: d.coMajors.slice(0, 8).map((c) => ({ name: c.name, score: c.coJobs, label: `${c.coJobs} 个共同岗位` })) },
+        },
+      };
+    },
+  },
+  {
+    name: 'compute_skill_gap',
+    label: '计算专业课程技能缺口四象限与三张课程清单',
+    description: '对标指定演示岗位，计算专业现有课程在岗位技能池上的覆盖分与需求分布，识别高需求低覆盖的技能真空带，输出保持强化、新增补足（含拟新设模块）与学时复核三张清单。改革演示口径。',
+    parameters: {
+      type: 'object',
+      properties: {
+        major: { type: 'string', description: '专业名称或专业代码' },
+        target_job: { type: 'string', description: '目标演示岗位名称（如：Java后端开发工程师），留空自动匹配' },
+      },
+      required: ['major'],
+    },
+    run: (args) => {
+      const g = computeSkillGap(str(args.major, '计算机科学与技术'), undefined, undefined);
+      // 若指定了目标岗位标题，按标题精确匹配后重算
+      const jHit = args.target_job ? jobs.find((j) => j.title === str(args.target_job) || j.title.includes(str(args.target_job))) : undefined;
+      const r = jHit && jHit.id !== g.focusJob.id ? computeSkillGap(str(args.major, '计算机科学与技术'), jHit.id) : g;
+      const vac = r.points.filter((p) => p.quadrant === '真空带').sort((a, b) => b.x - a.x).slice(0, 8);
+      const content = [
+        `【技能缺口四象限 · ${str(args.major, '软件工程')} ↔ ${r.focusJob.title}】`,
+        `课程来源：${r.courseOrigin}；行业参照：${r.industry}（参与评估技能 ${r.points.length} 项）。`,
+        `象限分布：技能真空带 ${r.summary.vacuum} 项，优势匹配 ${r.summary.advantage} 项，高覆盖低急需 ${r.summary.overCover} 项；平均课程覆盖分 ${r.summary.meanCover}/100。`,
+        `优先真空技能（需求/当前覆盖）：${vac.map((p) => `${p.name}（${p.x}/${p.y}）`).join('、') || '无明显真空带'}。`,
+        `新增补足建议：${r.addCourses.slice(0, 6).map((c) => `${c.name}（${c.isNewModule ? '拟新设' : '现有课'} ${c.credits}学分）`).join('、') || '现有课程已基本覆盖'}。`,
+        `保持强化代表课：${r.keepCourses.slice(0, 6).map((c) => c.name).join('、') || '按现有主干课执行'}。`,
+        `说明：本结果属改革模拟口径（演示岗位与确定性契合算法），不与 2,371 条统招岗位数混算。`,
+      ].join('\n');
+      return {
+        content,
+        summary: `${r.focusJob.title} 技能真空 ${r.summary.vacuum} 项，建议补足 ${r.addCourses.length} 项`,
+        card: {
+          kind: 'report',
+          title: `技能缺口四象限 · ${r.focusJob.title}`,
+          payload: { rows: vac.map((p) => ({ name: p.name, score: p.x, label: `需求 ${p.x} / 覆盖 ${p.y}` })) },
+        },
+      };
+    },
+  },
+  {
+    name: 'optimize_credit_knapsack',
+    label: '学分约束 0/1 背包选课与排课优化',
+    description: '在给定学分预算内用精确 0/1 背包动态规划求边际技能价值最大的增选课程组合，并施加单学期新增学分上限与先修关系约束输出排课建议。',
+    parameters: {
+      type: 'object',
+      properties: {
+        target_job: { type: 'string', description: '目标演示岗位名称，默认 AI应用开发工程师' },
+        budget: { type: 'number', description: '可用学分预算（2–40），默认 12' },
+        major: { type: 'string', description: '基础专业名称或代码（在其基础上增选，优先采用已启用校本课表），可留空' },
+        semester_cap: { type: 'number', description: '单学期新增学分上限，默认 8' },
+      },
+    },
+    run: (args) => {
+      const jHit = args.target_job ? jobs.find((j) => j.title === str(args.target_job) || j.title.includes(str(args.target_job))) : jobs[0];
+      const k = optimizeKnapsack(jHit?.id, num(args.budget, 12), str(args.major, '') || undefined, { semesterCap: num(args.semester_cap, 8) });
+      const content = [
+        `【学分背包优化 · 目标 ${k.job.title} · 预算 ${k.budget} 学分】`,
+        `已用 ${k.usedCredits} 学分 / ${k.usedHours} 学时（剩余 ${k.remainingCredits} 学分），DP 总价值 ${k.dpScore} 分，对照贪心 ${k.greedyScore} 分。`,
+        `最优选课组合：${k.selected.map((c) => `${c.name}（${c.credits}学分，建议第${c.suggestedSemester || '-'}学期）`).join('、') || '预算不足未选课'}。`,
+        k.mode === 'augment' ? `增选前后岗位匹配率：${k.beforeMatch}% → ${k.afterMatch}%（课程来源优先校本方案）。` : `纯选课包加权匹配率 ${k.packMatch}%。`,
+        `排课约束：单学期新增学分上限 ${k.semesterCap} 学分（第 2–7 学期），共排入 ${k.roadmap.reduce((s, r) => s + r.addedCourses.length, 0)} 门新增课；先修风险提醒 ${k.prereqIssues.length} 项。`,
+      ].join('\n');
+      return {
+        content,
+        summary: `预算 ${k.budget} 学分选出 ${k.selected.length} 门课（${k.usedCredits} 学分）`,
+        card: {
+          kind: 'report',
+          title: `学分背包最优选课（${k.budget} 学分预算）`,
+          payload: { rows: k.selected.slice(0, 8).map((c) => ({ name: c.name, score: +(c.value * 100).toFixed(0), label: `${c.credits} 学分 · 第 ${c.suggestedSemester || '-'} 学期` })) },
+        },
+      };
+    },
+  },
+  {
+    name: 'build_course_prescription',
+    label: '生成专业课程改革处方单摘要（含在线导出链接）',
+    description: '汇总专业的真实统招岗位证据、课程改革保留/新增/复核三清单、改前改后匹配率与 8 学期排课约束，给出可在线查看、送入沙盘闭环与导出标准 Word 的处方单链接。',
+    parameters: {
+      type: 'object',
+      properties: {
+        major: { type: 'string', description: '专业名称或专业代码（如：软件工程）' },
+        target_job: { type: 'string', description: '参照演示岗位名称，留空自动选最匹配岗位' },
+      },
+      required: ['major'],
+    },
+    run: (args) => {
+      const jHit = args.target_job ? jobs.find((j) => j.title === str(args.target_job) || j.title.includes(str(args.target_job))) : undefined;
+      const d = buildPrescription(str(args.major, '软件工程'), jHit?.id);
+      const link = `/employability/prescription?major=${encodeURIComponent(d.meta.code)}&job=${encodeURIComponent(d.demoReform.targetJob.id)}`;
+      const rx = d.demoReform;
+      const content = [
+        `【课程改革处方单 · ${d.meta.name}（${d.meta.code}）】`,
+        `公开证据：精确代码岗位 ${d.publicEvidence.exactJobs} 条，含专业类扩展 ${d.publicEvidence.expandedJobs} 条；改革演示目标岗位「${rx.targetJob.title}」。`,
+        `课程来源：${d.meta.courseOrigin}；预计投入新增 ${rx.addCredits} 学分 / ${rx.addHours} 学时。`,
+        `目标岗位加权匹配率预计由 ${rx.beforeMatch}% 提升至 ${rx.afterMatch}%（演示口径）。`,
+        `新增补足重点：${rx.addCourses.slice(0, 5).map((c) => `${c.name}（${c.isNewModule ? '拟新设模块' : '现有课'}）`).join('、') || '按现有课程结构深化'}。`,
+        `排课与先修：单学期新增上限 ${rx.semesterCap} 学分，先修校验提示 ${rx.prereqIssues.length} 项；教研室审议栏已附于处方单末尾。`,
+        `在线处方单（支持送入沙盘闭环与下载标准 Word .docx）：${link}`,
+      ].join('\n');
+      return {
+        content,
+        summary: `已生成 ${d.meta.name} 处方单摘要与在线链接`,
+        card: {
+          kind: 'report',
+          title: `${d.meta.name} · 课程改革处方单`,
+          payload: {
+            link,
+            rows: rx.addCourses.slice(0, 8).map((c) => ({ name: c.name, score: c.credits, label: `${c.credits} 学分 · ${c.hours} 学时` })),
+          },
+        },
+      };
+    },
+  },
 ];
 
 export const toolSchemas = tools.map((t) => ({
@@ -339,7 +491,15 @@ export function routeIntent(query: string): { name: string; args: Record<string,
   const plan: { name: string; args: Record<string, unknown> }[] = [
     { name: 'retrieve_knowledge', args: { query: q, top_k: 4 } },
   ];
-  if (/报告|汇报|总结|白皮书/.test(q)) {
+  if (/护城河|统招|事业编|事业单位|竞争专业|共现|我能报|可报岗位/.test(q)) {
+    plan.push({ name: 'query_job_moat', args: { major: majorHit?.name || q.match(/[0-9]{6}K?/)?.[0] || '计算机科学与技术', sector: /教师|教育/.test(q) ? 'edu' : /医疗|医院|卫生/.test(q) ? 'med' : /管理/.test(q) ? 'mgmt' : 'all' } });
+  } else if (/处方单/.test(q)) {
+    plan.push({ name: 'build_course_prescription', args: { major: majorHit?.name || '计算机科学与技术', target_job: jobHit?.title } });
+  } else if (/背包|学分预算|学分优化|学分约束/.test(q)) {
+    plan.push({ name: 'optimize_credit_knapsack', args: { target_job: jobHit?.title || 'AI应用开发工程师', budget: 12, major: majorHit?.name || '' } });
+  } else if (/技能缺口|真空带|四象限/.test(q)) {
+    plan.push({ name: 'compute_skill_gap', args: { major: majorHit?.name || '计算机科学与技术', target_job: jobHit?.title || 'AI应用开发工程师' } });
+  } else if (/报告|汇报|总结|白皮书/.test(q)) {
     // 复杂意图走完整「宏观 → 中观 → 微观 → 报告」递进式工具链
     plan.push(
       { name: 'analyze_similarity', args: { major: majorHit?.name || '计算机科学与技术' } },

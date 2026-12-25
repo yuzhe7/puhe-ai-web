@@ -21,7 +21,7 @@ export function moatQuadrantOption(points: { name: string; courseSim: number; jo
   ];
   const xMean = +(points.reduce((s, p) => s + p.courseSim, 0) / Math.max(1, points.length)).toFixed(2);
   const yMean = +(points.reduce((s, p) => s + p.jobOverlap, 0) / Math.max(1, points.length)).toFixed(1);
-  return {
+  return ({
     textStyle: { fontFamily: FONT },
     tooltip: {
       ...tooltipBase,
@@ -54,7 +54,7 @@ export function moatQuadrantOption(points: { name: string; courseSim: number; jo
         ],
       },
     })),
-  };
+  }) as unknown as EChartsOption;
 }
 
 export function skillGapOption(points: SkillGapPoint[], xMean: number, yThreshold: number): EChartsOption {
@@ -64,7 +64,7 @@ export function skillGapOption(points: SkillGapPoint[], xMean: number, yThreshol
     { q: '高覆盖低急需', color: '#10b981' },
     { q: '观察区', color: '#94a3b8' },
   ];
-  return {
+  return ({
     textStyle: { fontFamily: FONT },
     tooltip: {
       ...tooltipBase,
@@ -94,11 +94,11 @@ export function skillGapOption(points: SkillGapPoint[], xMean: number, yThreshol
         ] : [],
       },
     })),
-  };
+  }) as unknown as EChartsOption;
 }
 
 export function frontierOption(frontier: { budget: number; score: number }[], budget: number): EChartsOption {
-  return {
+  return ({
     textStyle: { fontFamily: FONT },
     tooltip: { ...tooltipBase, trigger: 'axis' },
     grid: { left: 46, right: 24, top: 30, bottom: 40 },
@@ -116,11 +116,11 @@ export function frontierOption(frontier: { budget: number; score: number }[], bu
         data: [{ xAxis: String(budget) }],
       },
     }],
-  };
+  }) as unknown as EChartsOption;
 }
 
 export function salaryUsdOption(p10: number | null, median: number | null, p90: number | null): EChartsOption {
-  return {
+  return ({
     textStyle: { fontFamily: FONT },
     tooltip: { ...tooltipBase, trigger: 'axis', formatter: (ps: { name: string; value: number }[]) => `${ps[0]?.name}<br/>年薪：$${Number(ps[0]?.value || 0).toLocaleString('en-US')}` },
     grid: { left: 74, right: 40, top: 20, bottom: 30 },
@@ -135,5 +135,5 @@ export function salaryUsdOption(p10: number | null, median: number | null, p90: 
       ],
       label: { show: true, position: 'right' as const, color: TEXT, fontSize: 11, formatter: (p: { value: number }) => `$${Math.round(p.value).toLocaleString('en-US')}` },
     }],
-  };
+  }) as unknown as EChartsOption;
 }

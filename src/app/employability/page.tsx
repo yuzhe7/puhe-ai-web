@@ -5,13 +5,17 @@ import Link from 'next/link';
 import {
   ShieldCheck, Compass, Grid3X3, Calculator, FileSearch, Globe2, Sparkles,
   ArrowRight, ExternalLink, Printer, AlertTriangle, CheckCircle2, XCircle, RefreshCw, Layers,
+  UserCheck, TrendingUp, ShieldAlert, Calculator as CalcIcon, BookOpenCheck, Microscope,
 } from 'lucide-react';
 import { Card, SectionHeader, Badge, StatCard, ProgressBar, Segmented, Loading, Empty } from '@/components/ui';
 import EChart from '@/components/EChart';
 import { graphOption } from '@/lib/charts';
 import { moatQuadrantOption, skillGapOption, frontierOption, salaryUsdOption } from '@/lib/lab-charts';
 import type { GraphPayload } from '@/lib/types';
-import type { MoatDetail, MoatRow, BarrierStat } from '@/lib/job-market';
+import type { MoatDetail, MoatRow, BarrierStat, JobSector } from '@/lib/job-market';
+import MoatTraceModal from '@/components/employability/MoatTraceModal';
+import StudentTab from '@/components/employability/StudentTab';
+import TrendTab from '@/components/employability/TrendTab';
 import type { SkillGapResult, KnapsackResult, SyllabusAuditResult } from '@/lib/reform-lab';
 import type { IntlCompareResult } from '@/lib/intl-compare';
 
@@ -24,18 +28,31 @@ interface BootData {
   publicStats: { total: number; exactRowTotal: number; expandedRowTotal: number; unlimited: number };
   moatSchool: MoatRow[];
   moatAll: MoatRow[];
+  activeSchoolPlanCodes: string[];
+  sectorOptions: { key: JobSector; label: string; desc: string }[];
+  sectorTotals: { key: JobSector; label: string; rows: number; headcount: number; sharePct: number }[];
   barriers: BarrierStat[];
   intlList: { job: string; label: string; usOccupation: string | null; soc: string | null; medianUsd: number | null; growthPct: number | null; blsVerified: boolean }[];
   syllabusSample: string;
 }
 
-type TabKey = 'moat' | 'gap' | 'knap' | 'audit' | 'intl';
+type TabKey = 'moat' | 'student' | 'gap' | 'knap' | 'audit' | 'trend' | 'intl';
 const TABS: { key: TabKey; label: string; sub: string; icon: React.ReactNode }[] = [
   { key: 'moat', label: '就业护城河', sub: '2,371 条真实统招代码', icon: <ShieldCheck size={14} /> },
+  { key: 'student', label: '学生可报岗位', sub: '证书硬过滤与解锁测算', icon: <UserCheck size={14} /> },
   { key: 'gap', label: '技能缺口四象限', sub: '真空技能与三张课程清单', icon: <Grid3X3 size={14} /> },
   { key: 'knap', label: '学分背包优化', sub: '0/1 动态规划精确选组', icon: <Calculator size={14} /> },
   { key: 'audit', label: '培养方案体检', sub: '粘贴文本 · 逐行批注', icon: <FileSearch size={14} /> },
+  { key: 'trend', label: '趋势与导入', sub: '导入职位表 · 真实跨年对比', icon: <TrendingUp size={14} /> },
   { key: 'intl', label: '国际能力对标', sub: 'BLS / O*NET 美国口径', icon: <Globe2 size={14} /> },
+];
+
+const LOCAL_SECTORS: { key: JobSector; label: string; desc: string }[] = [
+  { key: 'all', label: '全部统招口径', desc: '2,371 条全量（含教师、医疗等编制岗，师范/医学类天然占优）' },
+  { key: 'edu', label: '教育教学岗', desc: '剔除医护岗后仍偏师范：教师、辅导员、教研岗位' },
+  { key: 'med', label: '医疗卫生岗', desc: '医师、护士、医技等岗位' },
+  { key: 'mgmt', label: '综合管理岗', desc: '管理类及综合管理职能岗位' },
+  { key: 'tech', label: '其他专技岗', desc: '除教育、医疗外的专业技术岗位（信息、工程、财务、农林等）' },
 ];
 
 const usd = (v: number | null | undefined) => (v == null ? '—' : '$' + Math.round(v).toLocaleString('en-US'));
@@ -55,6 +72,9 @@ export default function EmployabilityPage() {
   const [moatScope, setMoatScope] = useState<'school' | 'all'>('school');
   const [onlyExact, setOnlyExact] = useState(false);
   const [pickedQuad, setPickedQuad] = useState<string>('');
+  const [sector, setSector] = useState<JobSector>('all');
+  const [sectorRank, setSectorRank] = useState<{ school: MoatRow[]; all: MoatRow[] } | null>(null);
+  const [traceOpen, setTraceOpen] = useState(false);
 
   // SkillGap
   const [jobId, setJobId] = useState('job-java');
@@ -67,6 +87,7 @@ export default function EmployabilityPage() {
   const [knapBase, setKnapBase] = useState('');
   const [knap, setKnap] = useState<KnapsackResult | null>(null);
   const [knapLoading, setKnapLoading] = useState(false);
+  const [semesterCap, setSemesterCap] = useState(8);
 
   // Syllabus
   const [sylText, setSylText] = useState('');
@@ -95,6 +116,8 @@ export default function EmployabilityPage() {
     }
     const j = p.get('job');
     if (j) { setJobId(j); setIntlKey(j); }
+    const sc = p.get('sector') as JobSector | null;
+    if (sc && LOCAL_SECTORS.some((x) => x.key === sc)) setSector(sc);
   }, []);
 
   const [pendingMajor, setPendingMajor] = useState('');
@@ -116,11 +139,18 @@ export default function EmployabilityPage() {
     if (tab !== 'moat') return;
     let dead = false;
     setMoatLoading(true);
-    fetch('/api/employability', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'moat', major: majorCode }) })
+    fetch('/api/employability', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'moat', major: majorCode, sector }) })
       .then((r) => r.json()).then((d: MoatDetail) => { if (!dead && d.summary) { setMoat(d); setPickedQuad(''); } })
       .catch(() => null).finally(() => { if (!dead) setMoatLoading(false); });
+    if (sector !== 'all') {
+      fetch('/api/employability', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'moatRankingSector', sector }) })
+        .then((r) => r.json()).then((d: { school: MoatRow[]; all: MoatRow[] }) => { if (!dead && d.school) setSectorRank(d); })
+        .catch(() => null);
+    } else {
+      setSectorRank(null);
+    }
     return () => { dead = true; };
-  }, [tab, majorCode]);
+  }, [tab, majorCode, sector]);
 
   // SkillGap fetch
   useEffect(() => {
@@ -139,12 +169,12 @@ export default function EmployabilityPage() {
     let dead = false;
     setKnapLoading(true);
     const timer = setTimeout(() => {
-      fetch('/api/employability', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'knapsack', jobId, budget: knapBudget, baseMajor: knapBase }) })
+      fetch('/api/employability', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'knapsack', jobId, budget: knapBudget, baseMajor: knapBase, semesterCap }) })
         .then((r) => r.json()).then((d: KnapsackResult) => { if (!dead && d.selected) setKnap(d); })
         .catch(() => null).finally(() => { if (!dead) setKnapLoading(false); });
     }, 180);
     return () => { dead = true; clearTimeout(timer); };
-  }, [tab, jobId, knapBudget, knapBase]);
+  }, [tab, jobId, knapBudget, knapBase, semesterCap]);
 
   // Intl fetch
   useEffect(() => {
@@ -246,23 +276,52 @@ export default function EmployabilityPage() {
       {/* ================= Tab 1：就业护城河 ================= */}
       {tab === 'moat' && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-100 bg-surface px-4 py-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
-              <span className="font-medium">分析专业</span><MajorSelect />
-              <span className="text-[11px] text-ink-400">代码 {moat?.summary.code || majorCode} · 匹配口径：本科段 6 位代码 + 4 位专业类</span>
+          <div className="space-y-2.5 rounded-xl border border-ink-100 bg-surface px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
+                <span className="font-medium">分析专业</span><MajorSelect />
+                <span className="text-[11px] text-ink-400">代码 {moat?.summary.code || majorCode} · 本科段 6 位代码 + 4 位专业类</span>
+                {boot?.activeSchoolPlanCodes?.includes(majorCode) && <Badge tone="green"><BookOpenCheck size={10} /> 已启用校本方案</Badge>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {moat && (
+                  <button onClick={() => setTraceOpen(true)} className="btn-ghost !px-2.5 !py-1.5 !text-[11px]"><Microscope size={12} /> 计算溯源与本科段截取</button>
+                )}
+                {moat && (
+                  <Link href={`/majors/profile?major=${encodeURIComponent(moat.summary.code)}`} className="btn-ghost !px-2.5 !py-1.5 !text-[11px]">专业画像 <ArrowRight size={12} /></Link>
+                )}
+              </div>
             </div>
-            {moat && (
-              <Link href={`/majors/profile?major=${encodeURIComponent(moat.summary.code)}`} className="btn-ghost !px-2.5 !py-1.5 !text-[11px]">专业画像 <ArrowRight size={12} /></Link>
-            )}
+            <div className="border-t border-ink-100 pt-2.5">
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
+                <span className="font-medium text-ink-700">岗位编制分层（纠偏「教师/医疗岗霸榜」）</span>
+                <span className="text-ink-400">切换后所有护城河分数、共现图与榜单均只在对应岗位池内重算</span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                {(boot?.sectorOptions || LOCAL_SECTORS).map((so) => {
+                  const tot = moat?.sectorTotals?.find((t) => t.key === so.key) || boot?.sectorTotals?.find((t) => t.key === so.key);
+                  return (
+                    <button key={so.key} onClick={() => setSector(so.key)} title={so.desc}
+                      className={`rounded-xl border px-3 py-2 text-left transition-all ${sector === so.key ? 'border-brand-400 bg-brand-50/70 ring-1 ring-brand-200' : 'border-ink-200 bg-surface hover:border-brand-200'}`}>
+                      <div className="flex items-center justify-between gap-1 text-xs">
+                        <span className={`font-semibold ${sector === so.key ? 'text-brand-700' : 'text-ink-800'}`}>{so.label}</span>
+                        {tot && <span className="font-mono text-[10.5px] text-ink-400">{tot.sharePct}%</span>}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[10px] text-ink-500">{tot ? `${tot.rows} 条岗位 · 招 ${tot.headcount} 人` : ''}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
-          {!moat ? <Card><Loading text="正在解析 2,371 条统招专业代码…" /></Card> : (
+          {!moat || moat.sector !== sector ? <Card><Loading text="正在解析 2,371 条统招专业代码（当前分层口径）…" /></Card> : (
             <>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                 <StatCard label="精确代码岗位" value={moat.summary.exactJobs} unit="条" tone="brand" hint="本科段点名 6 位专业代码" />
                 <StatCard label="含专业类扩展" value={moat.summary.expandedJobs} unit="条" tone="brand" hint={`另含 ${moat.summary.classOnlyJobs} 条仅靠专业类代码命中`} />
                 <StatCard label="招聘覆盖单位" value={moat.summary.units} unit="家" tone="brand" hint={`合计计划招聘 ${moat.summary.headcount} 人`} />
-                <StatCard label="护城河指数" value={moat.summary.moatScore ?? '样本不足'} unit={moat.summary.moatScore == null ? '' : '/100'} tone={moat.summary.moatScore == null ? 'brand' : 'green'} hint="机会广度 50% + 竞争排他 50%" />
+                <StatCard label="护城河指数" value={moat.summary.moatScore ?? '样本不足'} unit={moat.summary.moatScore == null ? '' : '/100'} tone={moat.summary.moatScore == null ? 'brand' : 'green'} hint={`${moat.sectorLabel} · 机会广度50%+竞争排他50%`} />
                 <StatCard label="平均同坑竞争专业" value={moat.summary.avgAccepted} unit="个" tone="orange" hint="每个岗位同时向多少专业开放" />
                 <StatCard label="不限专业岗位池" value={moat.unlimitedCount} unit="条" tone="brand" hint="另算不分摊，全员可报" />
               </div>
@@ -346,7 +405,7 @@ export default function EmployabilityPage() {
               <div className="grid gap-4 xl:grid-cols-3">
                 <Card className="xl:col-span-2" pad={false}>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 p-4">
-                    <SectionHeader title={moatScope === 'school' ? '本校 37 个公开专业统招覆盖榜' : '全目录专业机会面 Top 80'} sub="精确代码岗位与专业类扩展分开显示；点击行切换上方所有分析" icon={<ShieldCheck size={15} />} />
+                    <SectionHeader title={`${moatScope === 'school' ? '本校 37 个公开专业统招覆盖榜' : '全目录专业机会面 Top 80'}（${moat.sectorLabel}）`} sub="精确代码岗位与专业类扩展分开显示；点击行切换上方所有分析" icon={<ShieldCheck size={15} />} />
                     <Segmented value={moatScope} onChange={(v) => setMoatScope(v)} size="sm" options={[{ value: 'school', label: '本校 37 专业' }, { value: 'all', label: '全目录 Top 80' }]} />
                   </div>
                   <div className="max-h-[430px] overflow-y-auto px-4 pb-4">
@@ -357,7 +416,7 @@ export default function EmployabilityPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {(moatScope === 'school' ? boot?.moatSchool || [] : boot?.moatAll || []).map((r, i) => (
+                        {(moatScope === 'school' ? (sector !== 'all' && sectorRank ? sectorRank.school : boot?.moatSchool || []) : (sector !== 'all' && sectorRank ? sectorRank.all : boot?.moatAll || [])).map((r, i) => (
                           <tr key={r.code} onClick={() => selectMajorByName(r.code)} className={`cursor-pointer border-b border-ink-50 transition-colors hover:bg-brand-50/40 ${r.code === majorCode ? 'bg-brand-50/70' : ''}`}>
                             <td className="py-2 pr-2 font-mono text-ink-400">{i + 1}</td>
                             <td className="py-2 font-medium text-ink-800">{r.name}<span className="ml-1.5 font-mono text-[10px] text-ink-400">{r.code}</span></td>
@@ -401,7 +460,7 @@ export default function EmployabilityPage() {
               <Card pad={false}>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-4 py-3">
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="font-semibold text-ink-900">真实招聘岗位台账（{moat.summary.name} · 前 30 条）</span>
+                    <span className="font-semibold text-ink-900">真实招聘岗位台账（{moat.summary.name} · {moat.sectorLabel} · 前 30 条）</span>
                     <Badge tone="blue">{moat.summary.isSchool ? '本校开设专业' : '目录收录专业'}</Badge>
                   </div>
                   <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] text-ink-600">
@@ -443,7 +502,10 @@ export default function EmployabilityPage() {
               <span className="font-medium">诊断专业</span><MajorSelect />
               <span className="ml-2 font-medium">参照岗位</span><JobSelect value={jobId} onChange={setJobId} />
             </div>
-            <Link href={prescriptionHref} className="btn-primary !px-3 !py-1.5 !text-xs"><Printer size={13} /> 导出该组合处方单</Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={`/plans?major=${encodeURIComponent(majorCode)}`} className="btn-ghost !px-3 !py-1.5 !text-xs"><BookOpenCheck size={13} /> {boot?.activeSchoolPlanCodes?.includes(majorCode) ? '已用校本方案 · 管理/更换' : '导入真实校本培养方案'}</Link>
+              <Link href={prescriptionHref} className="btn-primary !px-3 !py-1.5 !text-xs"><Printer size={13} /> 导出该组合处方单</Link>
+            </div>
           </div>
 
           {!gap ? <Card><Loading text="正在计算课程—技能契合矩阵…" /></Card> : (
@@ -563,19 +625,28 @@ export default function EmployabilityPage() {
         <>
           <Card>
             <SectionHeader title="学分约束下的最优选课 / 组课优化器" sub="给定可用学分上限，用 0/1 背包动态规划求全局最优课程组合；同时对照单位学分贪心法" icon={<Calculator size={16} />} />
-            <div className="mt-2 grid items-center gap-4 lg:grid-cols-[1.1fr_1.4fr]">
-              <div className="flex flex-wrap items-center gap-3 text-xs text-ink-600">
-                <span>目标岗位</span><JobSelect value={jobId} onChange={setJobId} />
-                <span className="ml-1">基础专业</span>
-                <select value={knapBase} onChange={(e) => setKnapBase(e.target.value)} className="input !w-auto !py-2 !text-xs">
+            <div className="mt-2 grid items-end gap-x-5 gap-y-3 md:grid-cols-2 xl:grid-cols-4">
+              <div className="flex flex-col gap-1 text-xs text-ink-600">
+                <span>目标岗位</span>
+                <JobSelect value={jobId} onChange={setJobId} />
+              </div>
+              <div className="flex flex-col gap-1 text-xs text-ink-600">
+                <span>基础专业（增选基底）</span>
+                <select value={knapBase} onChange={(e) => setKnapBase(e.target.value)} className="input !w-full !py-2 !text-xs">
                   <option value="">纯选课包模式（不叠加基础课）</option>
+                  <option value={majorCode}>在当前分析专业「{majorName}」基础上增选{boot?.activeSchoolPlanCodes?.includes(majorCode) ? '（用校本课表）' : ''}</option>
                   {boot?.curatedMajors.map((m) => <option key={m.name} value={m.name}>在「{m.name}」基础上增选</option>)}
                 </select>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs text-ink-600">可用学分预算</span>
-                <input type="range" min={4} max={30} step={1} value={knapBudget} onChange={(e) => setKnapBudget(Number(e.target.value))} className="w-44 accent-brand-600" />
-                <div className="flex items-center gap-1"><input type="number" min={2} max={40} value={knapBudget} onChange={(e) => setKnapBudget(Math.max(2, Math.min(40, Number(e.target.value) || 2)))} className="input !w-20 !py-1.5 text-center font-mono text-xs" /><span className="text-xs text-ink-500">学分</span></div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
+                <span className="w-full">可用学分预算</span>
+                <input type="range" min={4} max={30} step={1} value={knapBudget} onChange={(e) => setKnapBudget(Number(e.target.value))} className="min-w-[80px] flex-1 accent-brand-600" />
+                <div className="flex items-center gap-1"><input type="number" min={2} max={40} value={knapBudget} onChange={(e) => setKnapBudget(Math.max(2, Math.min(40, Number(e.target.value) || 2)))} className="input !w-16 !py-1.5 text-center font-mono text-xs" /><span className="text-xs text-ink-500">分</span></div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
+                <span className="w-full">单学期新增学分上限（排课约束）</span>
+                <input type="range" min={2} max={20} step={1} value={semesterCap} onChange={(e) => setSemesterCap(Number(e.target.value))} className="min-w-[80px] flex-1 accent-brand-600" />
+                <div className="flex items-center gap-1"><input type="number" min={2} max={24} value={semesterCap} onChange={(e) => setSemesterCap(Math.max(2, Math.min(24, Number(e.target.value) || 2)))} className="input !w-16 !py-1.5 text-center font-mono text-xs" /><span className="text-xs text-ink-500">/学期</span></div>
               </div>
             </div>
           </Card>
@@ -631,13 +702,72 @@ export default function EmployabilityPage() {
                           <span className="text-xs font-semibold text-ink-800">{String(i + 1).padStart(2, '0')} · {c.name}</span>
                           <span className="font-mono text-[11px] font-bold text-brand-600">{c.credits} 学分</span>
                         </div>
-                        <div className="mt-1 text-[10.5px] text-ink-400">{c.hours} 学时 · 边际价值 {c.value}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-ink-400"><span>{c.hours} 学时 · 边际价值 {c.value}</span>{c.suggestedSemester && <Badge tone="blue">建议第 {c.suggestedSemester} 学期</Badge>}</div>
                         <div className="mt-2 flex flex-wrap gap-1">{c.matchedSkills.slice(0, 4).map((s) => <span key={s} className="chip border-emerald-200 bg-emerald-50 text-[9.5px] text-emerald-700">{s}</span>)}</div>
                       </div>
                     ))}
                   </div>
                 ) : <Empty text="当前学分预算不足以装载任何课程，请调大学分预算" />}
               </Card>
+
+              {/* 8 学期路线图与先修校验 */}
+              <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+                <Card pad={false}>
+                  <div className="border-b border-ink-100 p-4">
+                    <SectionHeader
+                      title="8 学期排课路线图（拓扑先修排序 + 单学期上限约束）"
+                      sub={`仅在第 2–7 学期排入新增课程，单学期新增 ≤ ${knap.semesterCap} 学分；标红学期表示上限内排不下已兜底顺延`}
+                      icon={<CalcIcon size={15} />}
+                    />
+                  </div>
+                  <div className="overflow-x-auto px-4 pb-4">
+                    <table className="w-full text-left text-[11.5px]">
+                      <thead className="text-[10.5px] text-ink-400">
+                        <tr className="border-b border-ink-100"><th className="py-2 pr-2">学期</th><th className="py-2">既有课程（学分）</th><th className="py-2">本方案安排新增课</th><th className="py-2 text-right">新增学分</th><th className="py-2 text-right">估算总学分</th></tr>
+                      </thead>
+                      <tbody>
+                        {knap.roadmap.map((r) => (
+                          <tr key={r.semester} className={`border-b border-ink-50 ${r.overCap ? 'bg-rose-50/50' : ''}`}>
+                            <td className="whitespace-nowrap py-2.5 pr-2 font-medium text-ink-700">{r.label}</td>
+                            <td className="py-2.5 font-mono text-[11px] text-ink-500">{r.existingCourses.length} 门 / {r.existingCredits} 学分</td>
+                            <td className="max-w-[320px] py-2.5">
+                              {r.addedCourses.length ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {r.addedCourses.map((a) => <span key={a.name} title={a.targetSkill ? `补技能：${a.targetSkill}` : undefined} className={`chip text-[10px] ${a.isNewModule ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-brand-200 bg-brand-50/60 text-brand-700'}`}>{a.name}（{a.credits}）</span>)}
+                                </div>
+                              ) : <span className="text-[10.5px] text-ink-300">—</span>}
+                            </td>
+                            <td className={`py-2.5 text-right font-mono font-semibold ${r.overCap ? 'text-rose-600' : 'text-ink-800'}`}>{r.addedCredits}{r.overCap ? ' ⚠' : ''}</td>
+                            <td className="py-2.5 text-right font-mono text-ink-600">{r.totalCreditsEst}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+
+                <Card>
+                  <SectionHeader title="先修关系与开课顺序校验" sub="显式先修关系库 + 基础课开课学期比对" icon={<ShieldAlert size={15} />} extra={<Badge tone={knap.prereqIssues.length ? 'amber' : 'green'}>{knap.prereqIssues.length ? `${knap.prereqIssues.length} 项风险` : '通过'}</Badge>} />
+                  {knap.prereqIssues.length ? (
+                    <div className="max-h-[330px] space-y-2 overflow-y-auto pr-1">
+                      {knap.prereqIssues.map((iss) => (
+                        <div key={iss.course} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 text-[11.5px] leading-relaxed text-amber-900">
+                          <div className="font-semibold">「{iss.course}」建议第 {iss.assignedSemester} 学期</div>
+                          <p className="mt-1">{iss.hint}</p>
+                          {iss.missingPrereqs.length > 0 && <p className="mt-0.5 text-[11px]">缺前置课：{iss.missingPrereqs.join('、')}（若校本方案另有编号或线下修读，请教研室核对）</p>}
+                          {iss.latePrereqs.length > 0 && <p className="mt-0.5 text-[11px]">先修课开课偏晚：{iss.latePrereqs.map((l) => `${l.prereq}(第${l.prereqSemester}学期)`).join('、')}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs leading-relaxed text-emerald-800">
+                      <div className="flex items-center gap-1.5 font-semibold"><CheckCircle2 size={14} /> 所选新增课程内部先修顺序全部满足</div>
+                      <p className="mt-1 text-[11px] text-emerald-700">未出现先修课缺失或先修课学期晚于本课的情况；第 1 学期与第 8 学期（实习/毕业设计）默认不排新增课。</p>
+                    </div>
+                  )}
+                  <p className="mt-3 rounded-lg bg-surface-2 p-2.5 text-[10.5px] leading-relaxed text-ink-500">排课顺序说明：使用 Kahn 拓扑算法对新增课程及其相互先修依赖排序，避免 A→B→C 链式依赖因排序比较器不传递而颠倒。</p>
+                </Card>
+              </div>
             </>
           )}
           {knapLoading && <div className="text-center text-[11px] text-ink-400">正在重算最优解…</div>}
@@ -834,6 +964,12 @@ export default function EmployabilityPage() {
           {intlLoading && <div className="text-center text-[11px] text-ink-400">正在切换国际职业…</div>}
         </>
       )}
+
+      {/* ================= Tab：学生可报岗位 & 趋势导入 ================= */}
+      {tab === 'student' && <StudentTab />}
+      {tab === 'trend' && <TrendTab />}
+
+      {traceOpen && moat && <MoatTraceModal detail={moat} onClose={() => setTraceOpen(false)} />}
 
       {/* 底部行动条 */}
       <Card className="flex flex-wrap items-center justify-between gap-3 border-brand-100 bg-brand-50/30 p-4">

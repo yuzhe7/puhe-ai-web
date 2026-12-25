@@ -17,7 +17,7 @@ const EChart = dynamic(() => import('@/components/EChart'), { ssr: false, loadin
 interface MajorRow {
   name: string; code: string; college: string; category: string; students: number;
   group: string; sourceId: string; tag: string; heat: number; scope: string;
-  tier: '精选样本' | '目录推算'; derivation: string;
+  tier: '精选样本' | '目录推算'; derivation: string; isSchool: boolean;
   discipline: string; disciplineName: string; disciplineKind: 'specified' | 'auto';
   disciplineBy: string; disciplineEvidence: string;
   courseCount: number; kpCount: number; objectives: string[]; courses: string[];
@@ -85,6 +85,7 @@ export default function MajorsPage() {
   const [discipline, setDiscipline] = useState('');
   const [sort, setSort] = useState<SortKey>('heat');
   const [tier, setTier] = useState<'' | '精选样本' | '目录推算'>('');
+  const [onlySchool, setOnlySchool] = useState(false);
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -157,26 +158,28 @@ export default function MajorsPage() {
 
   const rows = useMemo(() => {
     if (!data) return [];
-    const out = data.rows.filter((r) => !tier || r.tier === tier);
-    const tierFirst = (a: MajorRow, b: MajorRow) => (a.tier === '精选样本' ? 0 : 1) - (b.tier === '精选样本' ? 0 : 1);
+    const out = data.rows.filter((r) => (!tier || r.tier === tier) && (!onlySchool || r.isSchool));
+    const tierFirst = (a: MajorRow, b: MajorRow) => Number(b.isSchool) - Number(a.isSchool) || (a.tier === '精选样本' ? 0 : 1) - (b.tier === '精选样本' ? 0 : 1);
     if (sort === 'heat') out.sort((a, b) => tierFirst(a, b) || b.heat - a.heat || a.name.localeCompare(b.name, 'zh-CN'));
     if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    void onlySchool;
     if (sort === 'risk') out.sort((a, b) => tierFirst(a, b) || (b.topRisk?.score ?? 0) - (a.topRisk?.score ?? 0));
     return out;
-  }, [data, sort, tier]);
+  }, [data, sort, tier, onlySchool]);
 
   const PAGE_SIZE = 24;
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const hasFilter = Boolean(q || tag || group || discipline || tier);
-  const clearFilters = () => { setQ(''); setTag(''); setGroup(''); setDiscipline(''); setTier(''); setPage(0); };
-  useEffect(() => { setPage(0); }, [q, group, tag, discipline, tier, sort]);
+  const hasFilter = Boolean(q || tag || group || discipline || tier || onlySchool);
+  const clearFilters = () => { setQ(''); setTag(''); setGroup(''); setDiscipline(''); setTier(''); setOnlySchool(false); setPage(0); };
+  useEffect(() => { setPage(0); }, [q, group, tag, discipline, tier, sort, onlySchool]);
   const activeConditions = [
     q && `搜索「${q}」`,
     tag && `标签「${tag}」`,
     group && `学科门类「${group}」`,
     discipline && `学科「${data?.disciplineOptions.find((o) => o.id === discipline)?.name || discipline}」`,
     tier && `口径「${tier}」`,
+    onlySchool && '本校开设（河北水利电力学院 37 专业）',
   ].filter(Boolean).join(' · ');
 
   const groupChart = useMemo<EChartsOption | null>(() => {
@@ -263,6 +266,10 @@ export default function MajorsPage() {
             <option value="精选样本">精选样本（62）</option>
             <option value="目录推算">目录推算（821）</option>
           </select>
+          <button type="button" onClick={() => setOnlySchool((v) => !v)}
+            className={`rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${onlySchool ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-ink-200 bg-surface text-ink-600 hover:border-emerald-200'}`}>
+            本校开设（37）
+          </button>
           <select value={tag} onChange={(e) => setTag(e.target.value)} className="input !w-auto !py-2 !text-xs">
             <option value="">全部标签</option>
             {(data?.tags ?? []).map((t) => <option key={t} value={t}>{t}</option>)}
@@ -416,7 +423,7 @@ export default function MajorsPage() {
               const links = buildMajorLinks(m);
               const derived = m.tier === '目录推算';
               return (
-                <div key={m.name} className="card card-hover animate-fade-up p-4">
+                <div key={m.name} className={`card card-hover animate-fade-up p-4 ${m.isSchool ? 'border-emerald-200/80' : ''}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -424,8 +431,9 @@ export default function MajorsPage() {
                         <Badge tone={TAG_TONE[m.tag] || 'gray'}>{m.tag}</Badge>
                         <Badge tone="blue">{m.group}</Badge>
                         <Badge tone={derived ? 'gray' : 'green'}>{m.tier}</Badge>
+                        {m.isSchool && <Badge tone="green">本校开设</Badge>}
                       </div>
-                      <div className="mono-num mt-1 text-[10px] text-ink-400">{m.code} · {m.college} · {derived ? '教育部目录覆盖（非试点校开设）' : m.scope === '试点校' ? '试点抽样专业' : '学科目录观察池（非试点校开设）'}</div>
+                      <div className="mono-num mt-1 text-[10px] text-ink-400">{m.code} · {m.isSchool ? '河北水利电力学院开设 · 公开课程可核验' : m.college} · {derived ? (m.isSchool ? '' : '教育部目录覆盖（非本校确认）') : m.isSchool ? '' : m.scope === '试点校' ? '试点抽样专业' : '学科目录观察池（非本校确认）'}</div>
                     </div>
                     <div className="mono-num shrink-0 text-right text-[17px] font-bold text-brand-600">{derived ? '—' : m.heat}{!derived && <span className="text-[9px] font-normal text-ink-400">热度</span>}</div>
                   </div>
@@ -468,6 +476,7 @@ export default function MajorsPage() {
                         <Link href={`/majors/library?q=${encodeURIComponent(m.code)}`} className="btn-ghost !px-2 !py-1.5 !text-[10px]"><BriefcaseBusiness size={11} /> 统招</Link>
                       </>
                     )}
+                    <Link href={`/plans?major=${encodeURIComponent(m.code)}`} title="导入/管理该专业的校本培养方案" className="btn-ghost !px-2 !py-1.5 !text-[10px] text-emerald-700">校本方案</Link>
                     <Link href={`/employability/prescription?major=${encodeURIComponent(m.code)}`} title="生成本专业一页纸课程改革处方单（可导出 Word / PDF）" className="btn-ghost ml-auto !px-2 !py-1.5 !text-[10px] text-brand-700">处方单</Link>
                     <button onClick={() => setExpanded(open ? null : m.name)} className="btn-ghost !px-2 !py-1.5 !text-[10px]">{open ? '收起' : '详情'}</button>
                   </div>

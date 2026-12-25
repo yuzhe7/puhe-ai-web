@@ -7,7 +7,7 @@
  * 3. 检索结果强制作为 citation 注入 Prompt，模型只能基于证据作答（AI 安全与可解释性）。
  * 4. 用户上传的文档可实时切片入库，演示「数据 → 知识 → 回答」的完整链路。
  */
-import { buildRagCorpus, skills, knowledgePoints } from './dataset';
+import { buildRagCorpus, skills, knowledgePoints, curatedMajors } from './dataset';
 import { hasInjection, sanitizeUntrustedText } from './ai/safety';
 import type { RagChunk, RagHit } from './types';
 
@@ -78,12 +78,20 @@ export function expandQuery(query: string): string {
   return extra.length ? `${query} ${extra.join(' ')}` : query;
 }
 
-export function retrieve(query: string, topK = 5): RagHit[] {
+const CURATED_MAJOR_NAMES = new Set(curatedMajors.map((m) => m.name));
+function isDerivedMajorChunk(c: RagChunk): boolean {
+  if (!c.source.startsWith('培养方案/')) return false;
+  return !CURATED_MAJOR_NAMES.has(c.source.slice('培养方案/'.length));
+}
+
+export function retrieve(query: string, topK = 5, opts?: { includeDerived?: boolean }): RagHit[] {
   if (!corpus || !vectors) buildIndex();
   const q = vectorize(expandQuery(query));
+  // 默认只检索 62 个精选专业培养方案、课程库、JD、政策与用户文档；821 个目录推算专业默认剔除以防语义噪声（如问 CS 召回「密码科学与技术」）
+  const includeDerived = opts?.includeDerived === true;
   const scored = corpus!.map((c, i) => {
+    if (!includeDerived && isDerivedMajorChunk(c)) return { ...c, score: 0 };
     let score = cosineSparse(q, vectors![i]);
-    // 标题命中加权，提升结构化文档的召回质量
     if (c.title.includes(query) || query.includes(c.title.replace(/\s·.*/, ''))) score += 0.08;
     return { ...c, score: +score.toFixed(4) };
   });

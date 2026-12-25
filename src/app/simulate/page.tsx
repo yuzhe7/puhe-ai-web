@@ -9,6 +9,8 @@ import {
 import { Card, SectionHeader, Badge, DeltaBar, Loading, MarkdownLite, ProgressBar } from '@/components/ui';
 import { compareRadarOption } from '@/lib/charts';
 import { autoMatchJob } from '@/lib/major-context';
+import DraftBanner from '@/components/DraftBanner';
+import { loadDraft } from '@/lib/draft-store';
 import type { SimPlan, SimResult, CourseRow } from '@/lib/simulator';
 
 const EChart = dynamic(() => import('@/components/EChart'), { ssr: false, loading: () => <Loading /> });
@@ -44,12 +46,22 @@ export default function SimulatePage() {
   const [syllabusBusy, setSyllabusBusy] = useState(false);
   const [showSyllabus, setShowSyllabus] = useState(false);
   const [autoHint, setAutoHint] = useState('');
+  const [draftApplied, setDraftApplied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 深链接 /simulate?major=xxx&job=xxx：只带专业时自动匹配契合度最高的岗位
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const m = p.get('major'), j = p.get('job');
+    if (p.get('draft') === '1') {
+      const d = loadDraft();
+      if (d) {
+        setMajor(d.simMajorName); setJob(d.targetJobTitle);
+        setDraftApplied(true);
+        setAutoHint(`已从处方单草稿箱带入改革方案（目标岗位：${d.targetJobTitle}）`);
+        return;
+      }
+    }
     if (m) setMajor(m);
     if (j) setJob(j);
     if (m && !j) void autoMatchJob(m, (value, hint) => { setJob(value); setAutoHint(hint); });
@@ -72,11 +84,22 @@ export default function SimulatePage() {
         // 服务端已把非法专业/岗位回退到合法值，这里同步 select 的显示值，避免出现空选项
         if (d.baseline.major !== major) setMajor(d.baseline.major);
         if (d.baseline.targetJob !== job) setJob(d.baseline.targetJob);
-        setCatalog(d); setPlan(d.baseline); setTrace([]);
+        setCatalog(d);
+        const draft = loadDraft();
+        const wantDraft = new URLSearchParams(window.location.search).get('draft') === '1';
+        if (draft && (draftApplied || wantDraft) && draft.simMajorName === d.baseline.major) {
+          const hours: Record<string, number> = { ...d.baseline.hours };
+          // 新增课不预写死 32 学时，由模拟器按课程库标准学时 c.hours 起步，滑杆再在此基础上微调
+          setPlan({ ...d.baseline, targetJob: draft.targetJobTitle, addedCourses: draft.addCourseNames, modules: draft.addSkills.slice(0, 4), hours });
+          setDraftApplied(true);
+        } else {
+          setPlan(d.baseline);
+        }
+        setTrace([]);
         setSyllabusCourse(d.curriculum.find((c) => c.name === '数据结构')?.name || d.curriculum[4]?.name || d.curriculum[0]?.name || '数据结构');
       }).catch(() => null);
     return () => { alive = false; };
-  }, [major, job]);
+  }, [major, job, draftApplied]);
 
   const compute = useCallback(async (p: SimPlan, withTrace: string[] = []) => {
     setBusy(true);
@@ -140,8 +163,19 @@ export default function SimulatePage() {
 
   const radar = useMemo(() => result ? compareRadarOption(result.radar.dims, result.radar.before, result.radar.after) : null, [result]);
 
+  const displayCurriculum = useMemo(() => {
+    const base = catalog?.curriculum || [];
+    const extraNames = (plan?.addedCourses || []).filter((n) => !base.some((b) => b.name === n));
+    const extras: CourseRow[] = extraNames.map((n) => {
+      const row = result?.courseRows.find((r) => r.name === n);
+      return { name: n, category: row?.category || '处方单带入', baseHours: row?.baseHours || 32, hours: plan?.hours[n] ?? (row?.baseHours || 32), kpCount: row?.kpCount || 0, action: '增加学时', isAdded: true };
+    });
+    return [...base, ...extras];
+  }, [catalog, plan?.addedCourses, plan?.hours, result]);
+
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
+      <DraftBanner currentPage="simulate" />
       {/* 顶部操作条 */}
       <div className="tech-panel glow-border animate-fade-up rounded-2xl p-5 sm:p-6">
         <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
@@ -180,7 +214,7 @@ export default function SimulatePage() {
           <label className="flex min-w-[220px] flex-1 items-center gap-2 text-[11.5px] text-ink-500">学时预算 <span className="mono-num font-semibold text-brand-700">+{budget}h</span>
             <input type="range" min={0} max={96} step={8} value={budget} onChange={(e) => setBudget(+e.target.value)} className="h-1.5 flex-1 accent-brand-600" />
           </label>
-          <button onClick={() => { if (catalog) { setPlan(catalog.baseline); setTrace([]); setSyllabus(''); } }} className="btn-ghost !py-1.5 !text-xs">
+          <button onClick={() => { if (catalog) { setPlan(catalog.baseline); setTrace([]); setSyllabus(''); setDraftApplied(false); } }} className="btn-ghost !py-1.5 !text-xs">
             <RotateCcw size={13} /> 重置
           </button>
           {autoHint && <div className="w-full text-[10.5px] text-brand-700"><Sparkles size={11} className="mr-1 inline" />{autoHint} · 已按新参数自动重算</div>}
@@ -191,10 +225,10 @@ export default function SimulatePage() {
         {/* 配置面板 */}
         <div className="space-y-5 lg:col-span-5">
           <Card className="animate-fade-up">
-            <SectionHeader title="课程学时与结构" sub={`${catalog?.curriculum.length ?? 0} 门课程 · 拖动滑杆即时重算`} icon={<Clock3 size={16} />}
+            <SectionHeader title="课程学时与结构" sub={`${displayCurriculum.length} 门课程${plan?.addedCourses?.length ? `（含处方单带入 ${plan.addedCourses.length} 门）` : ''} · 拖动滑杆即时重算`} icon={<Clock3 size={16} />}
               extra={<Badge tone="gray">现行 {result?.before.totalHours ?? '—'} h</Badge>} />
             <div className="max-h-[430px] space-y-2.5 overflow-y-auto pr-1">
-              {catalog?.curriculum.map((c) => {
+              {displayCurriculum.map((c) => {
                 const current = plan?.hours[c.name] ?? c.baseHours;
                 const removed = plan?.removed.includes(c.name);
                 const delta = current - c.baseHours;
@@ -202,7 +236,9 @@ export default function SimulatePage() {
                   <div key={c.name} className={`rounded-xl border p-3 transition-colors ${removed ? 'border-rose-200 bg-rose-50/60' : 'border-ink-200/70 bg-surface-2/60'}`}>
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-800">{c.name}</span>
+                      {c.isAdded && <span className="chip border-brand-200 bg-brand-50 px-1.5 py-0.5 text-[9.5px] text-brand-700">处方新增</span>}
                       <span className="chip border-ink-200 bg-surface px-1.5 py-0.5 text-[9.5px] text-ink-400">{c.category}</span>
+                      {c.isAdded && <button onClick={() => patchPlan((pl) => ({ ...pl, addedCourses: (pl.addedCourses || []).filter((n) => n !== c.name) }))} className="rounded p-0.5 text-ink-400 hover:bg-rose-50 hover:text-rose-600" title="从草稿移除这门新增课"><X size={12} /></button>}
                       <span className={`mono-num w-[62px] text-right text-[11px] font-semibold ${delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-orange-600' : 'text-ink-500'}`}>
                         {removed ? '移除' : `${current}h`}
                       </span>

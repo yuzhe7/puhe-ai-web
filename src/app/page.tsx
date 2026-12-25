@@ -33,7 +33,7 @@ interface Overview {
 const CAPABILITIES = [
   { icon: Bot, title: 'LLM + 多 Agent 编排', desc: '规划 / 检索 / 对齐 / 诊断 / 报告 五智能体分工，支持多轮 Function Calling', tag: '8% + 8%' },
   { icon: BookOpen, title: 'RAG 检索增强', desc: '端侧 TF-IDF 向量检索 + 跨域术语扩展 + 强制引用与数值溯源', tag: '6% RAG' },
-  { icon: GitBranch, title: 'Function Calling / MCP', desc: '11 个工具注册为 MCP tools/call，外部 Agent 可直接调用', tag: '4% 工具集成' },
+  { icon: GitBranch, title: 'Function Calling / MCP', desc: '15 个工具注册为 MCP tools/call，外部 Agent 可直接调用', tag: '4% 工具集成' },
   { icon: Eye, title: '多模态交互', desc: 'PDF / DOCX / 图片解析、视觉大模型、语音提问与结论朗读', tag: '5% 多模态' },
   { icon: ShieldCheck, title: 'AI 安全与可控', desc: '注入拦截、PII 脱敏、证据一致性校验、无密钥确定性兜底', tag: '4% 安全' },
   { icon: Radio, title: 'SSE 流式 + 思考可视化', desc: '逐 token 渲染、阶段轨迹、生成式 UI 卡片与优雅错误边界', tag: '3% 交互' },
@@ -41,13 +41,13 @@ const CAPABILITIES = [
 
 /** 3 分钟现场演示路径：每条都指向六项能力中可被当场验证的一环 */
 const DEMO_STEPS = [
-  { at: '0:00', href: '/majors', title: '专业目录建档', desc: '883 个专业按教育部目录归档，62 个精选样本直达沙盘、诊断、路径', tag: '多 Agent 检索' },
-  { at: '0:40', href: '/simulate', title: '改革沙盘预演', desc: '拖学时滑杆、增产业模块，KPI 与五维雷达实时重算并给出寻优方案', tag: 'What-if 预演' },
-  { at: '1:30', href: '/copilot', title: '对话式诊断', desc: '一句话提问，现场看五智能体分工、工具调用轨迹与 [n] 引用溯源', tag: '工具集成' },
-  { at: '2:20', href: '/graph', title: '图谱交叉验证', desc: '点开任一知识点，查看课程 ↔ 岗位双向关联与拓扑相似度如何进入诊断', tag: '图谱检索' },
+  { at: '0:00', href: '/employability', title: '本校 37 专业 × 2,371 真实岗位', desc: '看护城河分层纠偏（剔除教师/医疗岗偏置）、点击计算溯源核对本科段代码截取，测算学生证书硬过滤', tag: '公开证据口径' },
+  { at: '0:40', href: '/plans', title: '导入真实校本培养方案', desc: '粘贴或上传真实课表替代「目录推算」，一键启用为最高优先级课表并自动写入 RAG 检索', tag: '校本方案库' },
+  { at: '1:20', href: '/employability/prescription?major=080902', title: '一页纸课程改革处方单', desc: '生成保留/新增/复核三清单与 8 学期排课路线图，导出标准 Word (.docx) 并附教研室意见栏', tag: '可交付成果' },
+  { at: '2:10', href: '/simulate?draft=1', title: '处方 → 沙盘 → 路径 → 报告闭环', desc: '点击处方单「送入沙盘验证闭环」，方案草稿箱自动联动沙盘重算、学生补强路径与分角色报告', tag: '全链路联动' },
 ];
 
-const STACK = ['Next.js 14 App Router', 'TypeScript strict', 'Tailwind + ECharts', 'SSE 流式', 'MCP JSON-RPC', '端侧 TF-IDF'];
+const STACK = ['Next.js 15 App Router', 'TypeScript strict', 'Tailwind + ECharts', 'SSE 流式', 'MCP JSON-RPC', '端侧 TF-IDF'];
 
 
 const FRONTIER = [
@@ -106,7 +106,7 @@ export default function HomePage() {
       { time: t(39), tag: '宏观诊断', text: `检出同质化高风险专业对：${top?.a} ↔ ${top?.b}（S=${top?.score}）`, tone: 'orange' },
       { time: t(28), tag: '中观诊断', text: `工程教育认证 12 项毕业要求中 ${weak.length} 项培养不足：${weak.slice(0, 2).map((w) => w.name).join('、')}`, tone: 'rose' },
       { time: t(17), tag: '微观诊断', text: `《数据结构》生成 ${data.gaps.filter((g) => g.label !== '保持').length} 条课程改革指令，均绑定证据片段`, tone: 'brand' },
-      { time: t(8), tag: 'Agent', text: `11 个工具已注册至 Function Calling / MCP，等待调用`, tone: 'green' },
+      { time: t(8), tag: 'Agent', text: `15 个工具已注册至 Function Calling / MCP，等待调用`, tone: 'green' },
       { time: t(2), tag: '系统', text: `本轮扫描完成，运行于${mode === 'llm' ? '大模型 Agent' : '本地确定性引擎'}模式`, tone: 'brand' },
     ];
   }, [data, scan, mode]);
@@ -124,17 +124,21 @@ export default function HomePage() {
               <Badge tone="orange">双侧三层知识图谱</Badge>
               <Badge tone="green">Multi-Agent · RAG · MCP · What-if</Badge>
             </div>
+            <Link href="/employability" className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-[11.5px] font-medium text-emerald-800 transition-colors hover:bg-emerald-100/80">
+              <span className="live-dot" /> 河北水利电力学院 37 个公开专业 × 石家庄 2,371 条真实统招岗位 <ArrowRight size={12} />
+            </Link>
             <h2 className="mt-4 text-[26px] font-bold leading-tight tracking-tight text-ink-900 sm:text-[33px]">
               让专业建设决策，从<span className="text-brand-600">「凭经验」</span>走向<span className="text-brand-600">「有证据」</span>
             </h2>
             <p className="mt-3 text-[13px] leading-relaxed text-ink-500">
-              谱合产教把高校培养方案、课程大纲与产业岗位 JD 在「专业 → 培养目标 → 知识点」三个粒度上对齐，
-              由多智能体完成检索、语义对齐、三维诊断与可追溯报告生成；更进一步，用改革沙盘预演「如果这么改会怎样」，
-              用图算法为每个学生规划到目标岗位的最短补强路径。
+              以本校 37 个公开专业与石家庄 2,371 条真实统招岗位为主锚点，把高校培养方案、课程大纲与岗位需求在「专业 → 培养目标 → 知识点」三个粒度对齐；
+              支持导入真实校本培养方案替代目录推算，一键开出可下载 Word、可排入 8 学期的课程改革处方单，并通过方案草稿箱把改革处方直接送进沙盘、路径与报告闭环验证。
             </p>
             <div className="mt-5 flex flex-wrap gap-2.5">
-              <Link href="/copilot" className="btn-primary"><Bot size={16} /> 开始 AI 诊断对话 <ArrowRight size={14} /></Link>
-              <Link href="/majors" className="btn-ghost"><BookOpen size={16} /> 浏览专业目录</Link>
+              <Link href="/employability" className="btn-primary"><ShieldCheck size={16} /> 本校 37 专业 × 2,371 岗位实证 <ArrowRight size={14} /></Link>
+              <Link href="/plans" className="btn-ghost"><BookOpen size={16} /> 校本培养方案库</Link>
+              <Link href="/copilot" className="btn-ghost"><Bot size={16} /> AI 诊断对话</Link>
+              <Link href="/majors" className="btn-ghost">专业目录</Link>
               <Link href="/simulate" className="btn-ghost"><SlidersHorizontal size={16} /> 进入改革沙盘</Link>
               <Link href="/research" className="btn-ghost"><Microscope size={16} /> Deep Research</Link>
               <Link href="/models" className="btn-ghost"><PlugZap size={16} /> 接入大模型 API</Link>
@@ -157,7 +161,7 @@ export default function HomePage() {
                 { k: 'ENGINE', v: mode === 'llm' ? 'LLM AGENT' : 'LOCAL DETERMINISTIC', p: 100, c: 'text-emerald-600' },
                 { k: 'GRAPH', v: `${data?.stats.courseCount ?? '—'} COURSES`, p: 92, c: 'text-brand-600' },
                 { k: 'RAG', v: `${data?.stats.jobCount ?? '—'} JD SOURCES`, p: 86, c: 'text-violet-600' },
-                { k: 'TOOLS', v: '11 FUNCTIONS', p: 100, c: 'text-orange-600' },
+                { k: 'TOOLS', v: '15 FUNCTIONS', p: 100, c: 'text-orange-600' },
               ].map((x) => (
                 <div key={x.k}>
                   <div className="mono-num flex justify-between text-[9.5px]"><span className="text-ink-400">{x.k}</span><span className={x.c}>{x.v}</span></div>

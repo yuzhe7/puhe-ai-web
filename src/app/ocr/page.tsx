@@ -85,6 +85,7 @@ export default function OcrPage() {
   const [customPrompt, setCustomPrompt] = useState('');
   const [image, setImage] = useState<ImageState | null>(null);
   const [text, setText] = useState('');
+  useEffect(() => { try { sessionStorage.setItem('puhe-ocr-text', text); } catch { /* ignore */ } }, [text]);
   const [result, setResult] = useState<ParseResult | null>(null);
   const [ingestInfo, setIngestInfo] = useState<IngestResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -439,6 +440,7 @@ export default function OcrPage() {
                 {parsing ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} 开始解析
               </button>
               <button className="btn-ghost" onClick={() => void copyText()} disabled={!text}><Copy size={15} /> 复制结果</button>
+              <a href={`/plans?from=ocr`} className={`btn-ghost ${!text.trim() ? "pointer-events-none opacity-40" : ""}`} onClick={() => { try { sessionStorage.setItem("puhe-ocr-text", text); } catch { /* ignore */ } }}>提取课程到方案库</a>
               <button className="btn-ghost" onClick={() => void ingest()} disabled={busy || text.trim().length < 10}>
                 {ingesting ? <Loader2 size={15} className="animate-spin" /> : <Database size={15} />} 复核后入库 RAG
               </button>

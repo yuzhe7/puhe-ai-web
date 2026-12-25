@@ -23,6 +23,8 @@ export interface SimPlan {
   modules: string[];
   /** 精简 / 移除的课程名 */
   removed: string[];
+  /** 从处方单/校本方案带入的新增课程名（须在课程库中，按标准学时计入，区别于 16 学时微模块） */
+  addedCourses?: string[];
 }
 
 export interface SimMetrics {
@@ -36,7 +38,7 @@ export interface SimMetrics {
 
 export interface CourseRow {
   name: string; category: string; baseHours: number; hours: number;
-  kpCount: number; action: '增加学时' | '压缩学时' | '移除' | '保持';
+  kpCount: number; action: '增加学时' | '压缩学时' | '移除' | '保持'; isAdded?: boolean;
 }
 
 export interface SimResult {
@@ -97,7 +99,7 @@ export function baselinePlan(majorName: string, targetJob: string): SimPlan {
     const c = courses.find((x) => x.name === cn);
     if (c) hours[c.name] = c.hours;
   });
-  return { major: major.name, targetJob: jobs.find((j) => j.title === targetJob)?.title || jobs[0].title, hours, modules: [], removed: [] };
+  return { major: major.name, targetJob: jobs.find((j) => j.title === targetJob)?.title || jobs[0].title, hours, modules: [], removed: [], addedCourses: [] };
 }
 
 interface KpState { name: string; aliases: string[]; demand: number; coverage: number; course: string }
@@ -110,9 +112,11 @@ function evaluate(plan: SimPlan): { metrics: SimMetrics; kps: KpState[]; skillRo
   let totalHours = 0;
   let practiceHours = 0;
 
-  major.courses.forEach((cn) => {
+  const evalCourseNames = Array.from(new Set([...major.courses, ...(plan.addedCourses || []).filter((n) => courses.some((c) => c.name === n))]));
+  evalCourseNames.forEach((cn) => {
     const c = courses.find((x) => x.name === cn);
     if (!c) return;
+    const isAdded = !major.courses.includes(c.name);
     // 纵深防御：即使上层校验被绕过，也绝不把 NaN / 越界学时带入指标计算
     const raw = plan.hours[c.name] ?? c.hours;
     const newHours = Number.isFinite(raw) ? Math.round(Math.max(0, Math.min(200, raw))) : c.hours;
@@ -120,8 +124,8 @@ function evaluate(plan: SimPlan): { metrics: SimMetrics; kps: KpState[]; skillRo
     totalHours += removed ? 0 : newHours;
     if (!removed && (c.category === '实践' || c.category === '专业拓展')) practiceHours += newHours;
     const ratio = removed ? 0 : clamp(newHours / c.hours, 0, 2);
-    const action: CourseRow['action'] = removed ? '移除' : newHours > c.hours ? '增加学时' : newHours < c.hours ? '压缩学时' : '保持';
-    courseRows.push({ name: c.name, category: c.category, baseHours: c.hours, hours: removed ? 0 : newHours, kpCount: c.knowledgePoints.length, action });
+    const action: CourseRow['action'] = removed ? '移除' : isAdded ? '增加学时' : newHours > c.hours ? '增加学时' : newHours < c.hours ? '压缩学时' : '保持';
+    courseRows.push({ name: c.name, category: c.category, baseHours: c.hours, hours: removed ? 0 : newHours, kpCount: c.knowledgePoints.length, action: removed ? '移除' : action, isAdded });
     c.knowledgePoints.forEach((kn) => {
       const meta = knowledgePoints.find((k) => k.name === kn);
       if (!meta) return;
@@ -223,6 +227,10 @@ export function simulate(plan: SimPlan): SimResult {
   const weak = skillRows.filter((r) => r.after < 45).slice(0, 3);
   if (weak.length) advice.push(`仍需关注的低覆盖技能：${weak.map((r) => `${r.name}（${r.after}%）`).join('、')}，建议以项目式课程或企业真实案例补足。`);
   if (plan.removed.length) advice.push(`移除 ${plan.removed.join('、')} 前，请确认其知识点已由其他课程承接，避免形成新的能力断点。`);
+  if (plan.addedCourses?.length) {
+    const keptAdds = plan.addedCourses.filter((n) => !plan.removed.includes(n));
+    advice.push(`本次预演纳入了 ${keptAdds.length} 门新增课程（${keptAdds.join('、')}），新增学时按课程库标准学时计入总学时。`);
+  }
 
   const evidence = [
     { label: '岗位 JD', text: `${plan.targetJob} · 核心技能 ${skillRows.length} 项，需求强度来自 ${jobCountLabel(plan.targetJob)} 条在招岗位样本文本` },

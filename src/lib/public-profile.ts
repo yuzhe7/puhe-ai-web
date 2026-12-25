@@ -3,7 +3,7 @@ import school from '../../public/evidence/school.json';
 import jobs from '../../public/evidence/jobs.json';
 import esco from '../../public/evidence/esco.json';
 import onet from '../../public/evidence/onet.json';
-import { alignScore } from './graph';
+import { alignScore, charCosine } from './graph';
 import { deriveCourses } from './catalog-extension';
 import { skills as coreSkills, majors as coreMajors, courses as coreCourses, knowledgePoints as coreKps } from './dataset';
 
@@ -60,7 +60,19 @@ export function coreAlignments(courses: string[], majorName?: string): Alignment
   const bySkill = new Map<string, Alignment>();
   for (const course of courses) {
     for (const skill of coreSkills) {
-      const score = alignScore(course, skill.aliases, skill.name);
+      // 修正：不能把 skill.aliases 传给 alignScore 第二参数（那是知识点别名槽位，会造成技能别名自相似保底分）。
+      // 改为：课名与技能名/别名的字二元余弦与子串命中，叠加本课程已登记知识点对技能的原生对齐（传 kp 自身别名）。
+      const terms = [skill.name, ...skill.aliases].filter(Boolean);
+      let score = 0;
+      const cl = course.toLowerCase();
+      for (const t of terms) {
+        const tl = t.toLowerCase();
+        if (tl.length >= 2 && cl.includes(tl)) score = Math.max(score, tl.length <= 2 ? 0.86 : 0.95);
+        score = Math.max(score, charCosine(course, t));
+      }
+      for (const kp of courseKpIndex.get(course) || []) {
+        score = Math.max(score, alignScore(kp, kpAliasIndex.get(kp) || [], skill.name));
+      }
       if (score < ALIGN_THRESHOLD) continue;
       if (kpNames.length && !kpNames.some((k) => alignScore(k, kpAliasIndex.get(k) || [], skill.name) >= 0.55)) continue;
       const prev = bySkill.get(skill.name);

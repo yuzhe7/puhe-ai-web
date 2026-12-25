@@ -32,6 +32,7 @@ export default function DataPage() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [stats, setStats] = useState<{ total: number; byType: Record<string, number> } | null>(null);
   const [ragBusy, setRagBusy] = useState(false);
+  const [includeDerived, setIncludeDerived] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export default function DataPage() {
     if (!query.trim()) return;
     setRagBusy(true);
     try {
-      const r = await fetch('/api/rag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, topK: 6 }) });
+      const r = await fetch('/api/rag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, topK: 6, includeDerived }) });
       const d = await r.json();
       setHits(d.hits || []); setExpanded(d.expanded);
     } finally { setRagBusy(false); }
@@ -193,6 +194,10 @@ export default function DataPage() {
               <input className="input !text-xs" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void doRetrieve(); }} placeholder="例如：数据结构课程里哪些知识点已经过时？" />
               <button className="btn-primary !shrink-0 !text-xs" onClick={() => void doRetrieve()} disabled={ragBusy}>{ragBusy ? '检索中…' : '检索'}</button>
             </div>
+            <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11px] text-ink-500">
+              <input type="checkbox" checked={includeDerived} onChange={(e) => { setIncludeDerived(e.target.checked); }} className="accent-brand-600" />
+              包含 821 个「目录推算」专业语料（默认关闭防噪声，例如避免问计算机类问题时误召回「密码科学与技术」）
+            </label>
             {expanded && <div className="mt-2 rounded-lg bg-brand-50 px-3 py-2 text-[10.5px] text-brand-700">跨域术语扩展后的查询：<code>{expanded}</code></div>}
             <div className="mt-4 space-y-2.5">
               {ragBusy ? <Loading /> : hits?.length ? hits.map((h, i) => (

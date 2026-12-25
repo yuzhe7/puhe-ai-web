@@ -89,6 +89,11 @@ export function validHours(v: unknown, majorName: string): Record<string, number
 }
 
 /** 新增产业模块必须在技能表中登记，去重且限量 */
+export function validAddedCourses(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return Array.from(new Set(v.filter((x): x is string => typeof x === 'string' && COURSE_NAMES.has(x)))).slice(0, 16);
+}
+
 export function validModules(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
   return Array.from(new Set(v.filter((x): x is string => typeof x === 'string' && SKILL_NAMES.has(x)))).slice(0, LIMITS.MODULES_MAX);

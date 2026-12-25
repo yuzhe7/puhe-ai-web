@@ -73,6 +73,30 @@ function composeAnswer(query: string, toolOutputs: { name: string; content: stri
     lines.push(`- ${graph.content.slice(0, 180)}`);
     lines.push('');
   }
+  const moat = toolOutputs.find((o) => o.name === 'query_job_moat');
+  const skillGap = toolOutputs.find((o) => o.name === 'compute_skill_gap');
+  const knap = toolOutputs.find((o) => o.name === 'optimize_credit_knapsack');
+  const rx = toolOutputs.find((o) => o.name === 'build_course_prescription');
+  if (moat?.content) {
+    lines.push('**就业护城河 · 公开统招证据（非演示估算）**');
+    lines.push(moat.content.split('\n').slice(1, 6).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
+  if (skillGap?.content) {
+    lines.push('**技能缺口四象限与三清单（改革演示口径）**');
+    lines.push(skillGap.content.split('\n').slice(1).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
+  if (knap?.content) {
+    lines.push('**学分约束 0/1 背包选课结果**');
+    lines.push(knap.content.split('\n').slice(1).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
+  if (rx?.content) {
+    lines.push('**课程改革处方单摘要**');
+    lines.push(rx.content.split('\n').slice(1).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
   if (lines.length <= 3) {
     lines.push(`- ${toolOutputs[0]?.content.split('\n')[0]?.slice(0, 180) || FALLBACK_ANSWER}`);
     lines.push('');

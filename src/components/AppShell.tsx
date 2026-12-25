@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Network, ScanSearch, Bot, Database, FileText,
   GraduationCap, ChevronRight, Sparkles, Menu, X, Cpu, CircleHelp, ExternalLink,
-  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap, ShieldCheck,
+  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap, ShieldCheck, BookOpenCheck,
 } from 'lucide-react';
 import clsx from 'clsx';
 import TechBackdrop from './TechBackdrop';
@@ -17,6 +17,7 @@ const NAV = [
   { href: '/', label: '总览驾驶舱', icon: LayoutDashboard, desc: '平台全景与核心指标' },
   { href: '/majors', label: '专业目录', icon: BookOpen, desc: '883 个专业 · 来源可追溯', tag: 'NEW' },
   { href: '/employability', label: '就业证据实验室', icon: ShieldCheck, desc: '护城河 · 技能缺口 · 背包 · 处方单', tag: 'NEW' },
+  { href: '/plans', label: '校本方案库', icon: BookOpenCheck, desc: '导入真实培养方案 · 替代目录推算', tag: 'NEW' },
   { href: '/models', label: '模型接入配置', icon: PlugZap, desc: '网页直连大模型 API · 免重启', tag: 'NEW' },
   { href: '/ocr', label: 'OCR 文档解析', icon: ScanSearch, desc: 'Xiaomi-OCR-0 · 图片转 RAG 语料', tag: 'NEW' },
   { href: '/graph', label: '双侧三层图谱', icon: Network, desc: '交互式知识图谱浏览器' },
@@ -33,7 +34,8 @@ const NAV = [
 const TITLES: Record<string, { title: string; sub: string }> = {
   '/': { title: '总览驾驶舱', sub: '高校人才培养 × 产业需求 · AI 驱动的精准匹配' },
   '/majors': { title: '专业目录', sub: '教育部全目录 883 种 · 62 精选样本 + 821 目录推算，口径分层可追溯' },
-  '/employability': { title: '就业证据实验室', sub: '2,371 条统招护城河 · 技能缺口 · 0/1 背包优化 · 方案体检 · 国际对标' },
+  '/employability': { title: '就业证据实验室', sub: '2,371 条统招护城河 · 技能缺口 · 0/1 背包优化 · 方案体检 · 个人可报岗位 · 多年趋势' },
+  '/plans': { title: '校本培养方案库', sub: '粘贴 / OCR / 公开摘录导入真实课表 · 全链路优先采用' },
   '/employability/prescription': { title: '课程改革处方单', sub: '一页纸交付 · 真实岗位原文溯源 · 支持导出 PDF 与 Word' },
   '/models': { title: '大模型接入配置', sub: '选择服务商 → 填写密钥 → 测试连通性 → 一键启用，配置即时生效' },
   '/ocr': { title: 'Xiaomi-OCR-0 文档解析', sub: '本地 0.8B 文档理解模型 · 图片 → 结构化文本 → 复核入库 RAG' },

@@ -3,14 +3,17 @@ import { buildPrescription } from '@/lib/prescription';
 import { jobCatalog } from '@/lib/reform-lab';
 import { schoolMajorNames, catalogList } from '@/lib/job-market';
 import PrescriptionActions from './Actions';
+import DeptFeedback from './DeptFeedback';
+import DraftBanner from '@/components/DraftBanner';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PrescriptionPage({ searchParams }: { searchParams: Promise<{ major?: string; job?: string }> }) {
+export default async function PrescriptionPage({ searchParams }: { searchParams: Promise<{ major?: string; job?: string; cap?: string }> }) {
   const sp = await searchParams;
   const majorKey = (sp.major || '080902').slice(0, 40);
   const jobKey = (sp.job || '').slice(0, 40) || undefined;
-  const d = buildPrescription(majorKey, jobKey);
+  const semesterCap = Math.min(24, Math.max(2, Number(sp.cap) || 8));
+  const d = buildPrescription(majorKey, jobKey, semesterCap);
   const { jobs } = jobCatalog();
   const schoolNames = new Set(schoolMajorNames());
   const opts = [
@@ -23,6 +26,7 @@ export default async function PrescriptionPage({ searchParams }: { searchParams:
   const rx = d.demoReform;
   const pe = d.publicEvidence;
   const delta = +(rx.afterMatch - rx.beforeMatch).toFixed(1);
+  const totalPlannedAdd = rx.roadmap.reduce((s, r) => s + r.addedCredits, 0);
 
   return (
     <div className="mx-auto max-w-[1020px]">
@@ -42,10 +46,12 @@ export default async function PrescriptionPage({ searchParams }: { searchParams:
       }} />
 
       <PrescriptionActions
-        major={selCode} jobId={jobKey || ''}
+        major={selCode} jobId={jobKey || ''} semesterCap={semesterCap}
         majorOptions={opts.map((o) => ({ code: o.code, name: o.name.replace('（本校）', '') }))}
         jobOptions={jobs.map((j) => ({ id: j.id, title: j.title }))}
+        draft={d.draftForSimulate}
       />
+      <div className="no-print mb-4"><DraftBanner currentPage="prescription" /></div>
 
       <div id="prescription-sheet" className="rounded-2xl border border-ink-200 bg-surface p-6 text-ink-800 shadow-sm sm:p-10">
         {/* 文头 */}
@@ -59,6 +65,7 @@ export default async function PrescriptionPage({ searchParams }: { searchParams:
             <span>专业代码：{d.meta.code}</span>
             <span>专业属性：{d.meta.majorScopeLabel}</span>
             <span>课程来源：{d.meta.courseOrigin}</span>
+            {d.meta.schoolPlanId && <span className="font-semibold text-emerald-700">已优先采用启用中的校本培养方案</span>}
             <span>生成日期：{d.meta.generatedAt}</span>
           </div>
         </div>
@@ -161,9 +168,60 @@ export default async function PrescriptionPage({ searchParams }: { searchParams:
           </table>
         </section>
 
-        {/* 四、边界说明 */}
+        {/* 四、8 学期排课路线图与先修校验 */}
+        <section className="mt-7">
+          <h2 className="border-b border-ink-200 pb-1.5 text-[17px] font-bold text-ink-900">四、8 学期排课路线图与先修校验（新增约束层）</h2>
+          <p className="mt-2 text-[12px] leading-relaxed text-ink-600">
+            排课规则：单学期新增学分上限 <b>{rx.semesterCap}</b> 学分（第 2–7 学期），使用拓扑排序保证新增课程内部先修课先开；第 1 学期用于基础适应、第 8 学期用于实习与毕业设计，默认不塞入新增课。预计总投入约 <b>{rx.addCredits}</b> 学分，其中已排入路线图的学分合计 <b>{totalPlannedAdd}</b>。
+          </p>
+          <table className="mt-2.5 w-full border-collapse text-[11px]">
+            <thead>
+              <tr className="bg-surface-2">
+                <th className="border border-ink-200 p-2 text-left">学期</th>
+                <th className="border border-ink-200 p-2">既有课程规模（估算）</th>
+                <th className="border border-ink-200 p-2 text-left">建议安排新增课程 / 模块</th>
+                <th className="border border-ink-200 p-2">新增学分</th>
+                <th className="border border-ink-200 p-2">备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rx.roadmap.map((r) => (
+                <tr key={r.semester} className="rx-block">
+                  <td className="border border-ink-200 p-2 font-semibold whitespace-nowrap">{r.label}</td>
+                  <td className="border border-ink-200 p-2 text-center">{r.existingCourses.length} 门 · {r.existingCredits} 学分</td>
+                  <td className="border border-ink-200 p-2 leading-snug">
+                    {r.addedCourses.length ? r.addedCourses.map((a) => `${a.name}${a.isNewModule ? '［拟新设］' : ''}（${a.credits}学分）`).join('、') : '—'}
+                  </td>
+                  <td className="border border-ink-200 p-2 text-center font-semibold">{r.addedCredits}</td>
+                  <td className="border border-ink-200 p-2 text-center">{r.overCap ? '超出单学期上限，需教研室复核' : r.addedCourses.length ? '满足上限' : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rx.prereqIssues.length > 0 ? (
+            <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50/60 p-3 text-[11.5px] leading-relaxed text-amber-900 rx-block">
+              <b>先修关系风险提示（共 {rx.prereqIssues.length} 项，不隐瞒）：</b>
+              <ul className="mt-1 list-disc pl-5">
+                {rx.prereqIssues.map((iss) => (
+                  <li key={iss.course}><b>{iss.course}</b>（建议第 {iss.assignedSemester} 学期）：{iss.hint}{iss.missingPrereqs.length ? ` 未在当前课表中找到的先修课：${iss.missingPrereqs.join('、')}` : ''}{iss.latePrereqs.length ? ` 先修课开课学期偏晚：${iss.latePrereqs.map((l) => `${l.prereq}(第${l.prereqSemester}学期)`).join('、')}` : ''}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="mt-2.5 text-[11.5px] font-medium text-emerald-700">✓ 先修校验通过：本次新增课程之间的显式先修顺序已满足，未检测到与基础课开课学期的先修冲突。</p>
+          )}
+        </section>
+
+        {/* 五、教研室审议与反馈 */}
+        <section className="mt-7">
+          <h2 className="border-b border-ink-200 pb-1.5 text-[17px] font-bold text-ink-900">五、教研室审议与反馈意见</h2>
+          <p className="mt-2 text-[11.5px] text-ink-500">本栏供教研室在讨论处方单后直接填写，支持本地留存与随单打印归档；下载的 Word 文档同样附带审议意见表。</p>
+          <DeptFeedback storageKey={`puhe-rx-feedback-${d.meta.code}-${rx.targetJob.id}`} />
+        </section>
+
+        {/* 六、边界说明 */}
         <section className="mt-7 border-t-2 border-ink-200 pt-4">
-          <h2 className="text-[13px] font-bold text-ink-800">口径说明与使用边界</h2>
+          <h2 className="text-[13px] font-bold text-ink-800">六、口径说明与使用边界</h2>
           <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-[11px] leading-relaxed text-ink-500">
             {d.disclaimers.map((t, i) => <li key={i}>{t}</li>)}
           </ol>

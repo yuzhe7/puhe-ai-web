@@ -347,7 +347,7 @@ export default function CopilotPage() {
 
         <a href="/api/mcp" target="_blank" rel="noreferrer" className="card flex items-center gap-2.5 border-brand-100 bg-brand-50/40 p-3.5 transition-colors hover:border-brand-300">
           <FileText size={16} className="text-brand-600" />
-          <div className="flex-1"><div className="text-[11.5px] font-semibold text-ink-800">MCP 工具端点</div><div className="text-[10px] text-ink-400">11 个工具 / tools/list · tools/call</div></div>
+          <div className="flex-1"><div className="text-[11.5px] font-semibold text-ink-800">MCP 工具端点</div><div className="text-[10px] text-ink-400">15 个工具 / tools/list · tools/call</div></div>
           <ArrowRight size={14} className="text-brand-600" />
         </a>
       </div>
