@@ -21,6 +21,59 @@
   mask-image: radial-gradient(ellipse 78% 72% at 50% 50%, #000 18%, transparent 80%);
 }
 
+.sculpture {
+  position: absolute;
+  left: 66%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  width: min(92%, 64svh, 580px);
+  aspect-ratio: 1 / 1;
+  z-index: 1;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.sculpture:active { cursor: grabbing; }
+
+/* 左侧文字可读性柔光遮罩：只压暗左半侧，不遮挡右侧旋转双环 */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg,
+    rgba(10, 16, 29, .95) 0%,
+    rgba(10, 16, 29, .92) 34%,
+    rgba(10, 16, 29, .76) 50%,
+    rgba(10, 16, 29, .28) 66%,
+    rgba(10, 16, 29, 0) 80%);
+}
+.bottomFade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 200px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(10, 16, 29, .82), rgba(10, 16, 29, 0));
+}
+
+@media (max-width: 1023px) {
+  .sculpture {
+    left: 72%;
+    top: 42%;
+    width: min(92%, 380px);
+    opacity: .78;
+  }
+  .scrim {
+    background: linear-gradient(90deg,
+      rgba(10, 16, 29, .92) 0%,
+      rgba(10, 16, 29, .74) 52%,
+      rgba(10, 16, 29, .32) 100%);
+  }
+}
+
 .enterA { animation: stageIn .5s cubic-bezier(.2, 0, 0, 1) both; }
 .enterB { animation: stageIn .5s cubic-bezier(.2, 0, 0, 1) .08s both; }
 .enterC { animation: stageIn .5s cubic-bezier(.2, 0, 0, 1) .16s both; }

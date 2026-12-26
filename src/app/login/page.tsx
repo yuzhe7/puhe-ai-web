@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import ThemeToggle from '@/components/ThemeToggle';
+import DualSpectrum from '@/components/DualSpectrum';
 import styles from './login.module.css';
 
 const ROLES = [
@@ -43,54 +44,6 @@ const PHASE_TEXT: Record<Phase, string> = {
   aligned: '对位完成，正在进入',
   error: '进入诊断工作台',
 };
-
-/** 双谱对位 SVG：两组曲线自左右向中心焦平面收束干涉（纯静态矢量，零运行时开销） */
-function SpectrumField() {
-  const W = 1200, H = 760, cy = H * 0.53;
-  const supply: string[] = [];
-  const demand: string[] = [];
-  for (let k = -12; k <= 12; k += 1) {
-    const yl = cy + k * 25;
-    const yc = cy + k * 1.8;
-    const yl2 = cy + k * 30 + 10;
-    supply.push(`M -80 ${yl} C ${W * 0.24} ${yl}, ${W * 0.37} ${yc}, ${W * 0.53} ${yc} C ${W * 0.67} ${yc}, ${W * 0.80} ${yl}, ${W + 80} ${yl}`);
-    demand.push(`M -80 ${yl2} C ${W * 0.22} ${yl2}, ${W * 0.34} ${cy + k * 3.4}, ${W * 0.47} ${cy + k * 3.4} C ${W * 0.62} ${cy + k * 3.4}, ${W * 0.76} ${yl2}, ${W + 80} ${yl2}`);
-  }
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden className="absolute inset-0 h-full w-full">
-      <defs>
-        <radialGradient id="nodeGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#8aa8ff" stopOpacity=".28" />
-          <stop offset="55%" stopColor="#4c6ef5" stopOpacity=".08" />
-          <stop offset="100%" stopColor="#4c6ef5" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx={W * 0.5} cy={cy} r={250} fill="url(#nodeGlow)" />
-      {demand.map((d, i) => (
-        <path key={`d-${i}`} d={d} fill="none" stroke="#f59e0b" strokeWidth=".8" strokeOpacity={0.13 + (12 - Math.abs(i - 12)) * 0.012} />
-      ))}
-      {supply.map((d, i) => (
-        <path key={`s-${i}`} d={d} fill="none" stroke="#6d95ff" strokeWidth=".85" strokeOpacity={0.16 + (12 - Math.abs(i - 12)) * 0.014} />
-      ))}
-      {[0.44, 0.47, 0.5, 0.53, 0.56].map((r, i) => (
-        <line key={r} x1={W * r} x2={W * r} y1={cy - 230} y2={cy + 230}
-          stroke="#a9c0ff" strokeOpacity={i === 2 ? 0.22 : 0.09} strokeWidth="1" strokeDasharray="2 7" />
-      ))}
-      {[42, 88, 152, 228].map((r) => (
-        <circle key={r} cx={W * 0.5} cy={cy} r={r} fill="none" stroke="#9db9ff" strokeOpacity={r === 42 ? 0.34 : 0.11} strokeWidth="1" />
-      ))}
-      <g stroke="#c7d6ff" strokeOpacity=".45" strokeWidth="1">
-        <line x1={W * 0.5 - 18} x2={W * 0.5 + 18} y1={cy} y2={cy} />
-        <line y1={cy - 18} y2={cy + 18} x1={W * 0.5} x2={W * 0.5} />
-      </g>
-      <circle cx={W * 0.5} cy={cy} r="3.5" fill="#e8eeff" />
-      <g className="hidden xl:inline" fill="#9fb4e8" fillOpacity=".42" fontSize="10" fontFamily="monospace" letterSpacing="1.5">
-        <text x={W * 0.06} y={cy - 300}>λ₁ · SUPPLY / CURRICULUM</text>
-        <text x={W * 0.74} y={cy - 300}>λ₂ · DEMAND / POSITION</text>
-      </g>
-    </svg>
-  );
-}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -156,8 +109,14 @@ export default function LoginPage() {
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.12fr_1fr]">
       {/* 左侧：品牌光学舞台 */}
       <section className={clsx(styles.stage, 'flex min-h-[300px] flex-col justify-between p-7 sm:p-10 lg:min-h-screen lg:p-12 xl:p-14')}>
-        <SpectrumField />
         <div className={clsx(styles.stageGrid, 'hidden lg:block')} />
+        <DualSpectrum
+          phase={phase}
+          focus={role === 'teacher' ? 'supply' : role === 'mentor' ? 'demand' : null}
+          className={styles.sculpture}
+        />
+        <div className={styles.scrim} />
+        <div className={styles.bottomFade} />
 
         <header className={clsx('relative z-10 flex items-center justify-between', styles.enterA)}>
           <Link href="/" className="flex items-center gap-3">
@@ -174,11 +133,11 @@ export default function LoginPage() {
           </span>
         </header>
 
-        <div className="relative z-10 my-8 lg:my-0 lg:max-w-2xl">
+        <div className="pointer-events-none relative z-10 my-8 lg:my-0 lg:max-w-xl">
           <p className={clsx('font-mono text-[11px] uppercase tracking-[.2em] text-[#8ea6e8]', styles.enterB)}>
             Supply × Demand · Spectral Alignment
           </p>
-          <h1 className={clsx('mt-4 text-[30px] font-bold leading-[1.2] tracking-[-0.03em] text-white sm:text-[36px] lg:text-[32px] xl:text-[40px] 2xl:text-[44px]', styles.enterB)}>
+          <h1 className={clsx('mt-4 text-[30px] font-bold leading-[1.2] tracking-[-0.03em] text-white sm:text-[36px] lg:text-[32px] xl:text-[37px] 2xl:text-[40px]', styles.enterB)}>
             <span className="block">让专业建设决策，</span>
             <span className="block"><span className="whitespace-nowrap">从「凭经验」走向</span><span className="whitespace-nowrap text-[#8fb0ff]">「有证据」</span></span>
           </h1>
