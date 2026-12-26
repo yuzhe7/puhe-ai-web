@@ -1,0 +1,44 @@
+.stage {
+  position: relative;
+  overflow: hidden;
+  background-color: #0a101d;
+  background-image:
+    radial-gradient(780px 480px at 14% 8%, rgba(68, 108, 244, .20), transparent 68%),
+    radial-gradient(680px 480px at 92% 88%, rgba(217, 119, 6, .13), transparent 70%),
+    radial-gradient(560px 560px at 52% 50%, rgba(96, 132, 255, .08), transparent 72%);
+  color: #f3f6ff;
+}
+
+.stageGrid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(148, 172, 255, .065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 172, 255, .065) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 50%, #000 18%, transparent 80%);
+  mask-image: radial-gradient(ellipse 78% 72% at 50% 50%, #000 18%, transparent 80%);
+}
+
+.enterA { animation: stageIn .5s cubic-bezier(.2, 0, 0, 1) both; }
+.enterB { animation: stageIn .5s cubic-bezier(.2, 0, 0, 1) .08s both; }
+.enterC { animation: stageIn .5s cubic-bezier(.2, 0, 0, 1) .16s both; }
+
+@keyframes stageIn {
+  from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+.roleBtn {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid rgb(var(--ink-200));
+  background: rgb(var(--surface));
+  transition: border-color .15s ease-out, background-color .15s ease-out, box-shadow .15s ease-out, transform .15s ease-out;
+}
+.roleBtn:active { transform: scale(.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  .enterA, .enterB, .enterC { animation: none; }
+}

@@ -15,17 +15,22 @@ export default function ThemeToggle({ compact = false }: { compact?: boolean }) 
 
   const toggle = () => {
     const next = !dark;
+    const root = document.documentElement;
+    // 切换主题时短暂冻结过渡，避免全站颜色过渡一起拖影
+    root.classList.add('theme-switching');
     setDark(next);
-    document.documentElement.dataset.theme = next ? 'dark' : 'light';
+    root.dataset.theme = next ? 'dark' : 'light';
     try { localStorage.setItem('puhe-theme', next ? 'dark' : 'light'); } catch { /* ignore */ }
+    void root.offsetHeight;
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
     window.dispatchEvent(new CustomEvent('puhe-theme-change', { detail: next ? 'dark' : 'light' }));
   };
 
   return (
-    <button onClick={toggle} title={dark ? '切换到明亮模式' : '切换到深空科技模式'} aria-label="切换主题"
-      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-ink-200/70 bg-surface-2 px-2.5 text-ink-500 transition-all hover:border-brand-300 hover:text-brand-700">
-      {mounted && dark ? <Moon size={15} /> : <Sun size={15} />}
-      {!compact && <span className="hidden text-[11px] font-medium xl:inline">{dark ? '深空' : '明亮'}</span>}
+    <button onClick={toggle} title={dark ? '切换到明亮模式' : '切换到深色模式'} aria-label="切换主题"
+      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink-200/80 bg-surface px-2.5 text-ink-500 transition-[color,background-color,border-color] duration-150 hover:border-brand-300 hover:text-brand-700">
+      {mounted && dark ? <Moon size={14} strokeWidth={1.8} /> : <Sun size={14} strokeWidth={1.8} />}
+      {!compact && <span className="hidden text-[11.5px] font-medium xl:inline">{dark ? '深色' : '明亮'}</span>}
     </button>
   );
 }

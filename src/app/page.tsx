@@ -9,7 +9,8 @@ import {
   Zap, BookOpen, TrendingUp, CheckCircle2, SlidersHorizontal, Route, Microscope,
   ArrowUpRight, PlugZap, PlayCircle,
 } from 'lucide-react';
-import { Card, SectionHeader, StatCard, Badge, Loading, InsightFeed } from '@/components/ui';
+import { Card, SectionHeader, StatCard, Badge, Loading, InsightFeed, CountUp } from '@/components/ui';
+import { SpotlightBox, SpotlightLink } from '@/components/motion';
 import EvidenceStrip from '@/components/EvidenceStrip';
 import type { InsightEvent } from '@/components/ui';
 import { heatmapOption, radarOption } from '@/lib/charts';
@@ -52,17 +53,17 @@ const STACK = ['Next.js 15 App Router', 'TypeScript strict', 'Tailwind + ECharts
 
 const FRONTIER = [
   {
-    n: '01', href: '/simulate', icon: SlidersHorizontal, badge: 'NEW', title: '培养方案改革沙盘',
+    n: '01', href: '/simulate', icon: SlidersHorizontal, title: '培养方案改革沙盘',
     desc: '拖动学时滑杆、增删产业模块，实时预演岗位匹配度变化；带预算约束的贪心寻优自动给出近似最优方案。',
     points: ['What-if 实时重算', '五维前后对比雷达', '一键生成教学大纲'],
   },
   {
-    n: '02', href: '/path', icon: Route, badge: 'NEW', title: '岗位能力路径规划',
+    n: '02', href: '/path', icon: Route, title: '岗位能力路径规划',
     desc: '在知识点共现图与跨域语义对齐图上跑多源 Dijkstra，为每个学生输出最短补强路径与分学期学习计划。',
     points: ['多源最短路径', '能力就绪度环', '96h / 学期预算'],
   },
   {
-    n: '03', href: '/research', icon: Microscope, badge: 'NEW', title: 'Deep Research 工作台',
+    n: '03', href: '/research', icon: Microscope, title: 'Deep Research 工作台',
     desc: '把复杂问题拆成 4 个子问题，多路 RAG 取证 + 工具计算 + 交叉验证，输出带 [n] 引用的研究简报。',
     points: ['4 路并行取证', '来源去重与置信度', 'SSE 流式简报'],
   },
@@ -119,25 +120,51 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      {/* Hero：去徽章堆砌与装饰光效，右侧换成真实诊断焦点 */}
-      <div className="card animate-fade-up relative overflow-hidden px-6 py-6 sm:px-8 sm:py-7">
-        <div className="grid items-start gap-7 lg:grid-cols-[1fr_330px]">
+      {/* Hero：编辑部级大排版 + 双谱干涉纹理 + 真实诊断焦点 */}
+      <div className="relative overflow-hidden rounded-2xl border border-ink-200/70 bg-surface px-6 py-8 shadow-card sm:px-10 sm:py-11">
+        {/* 右侧静态光谱氛围与细网格（纯 CSS，零循环开销） */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute -right-24 -top-28 h-[420px] w-[560px] rounded-full opacity-70 blur-3xl"
+            style={{ background: 'radial-gradient(circle, rgba(var(--accent-rgb) / .13) 0%, rgba(245, 158, 11, .05) 45%, transparent 72%)' }} />
+          <svg viewBox="0 0 720 420" className="absolute -right-10 -top-6 hidden h-[420px] w-[680px] lg:block" preserveAspectRatio="xMidYMid slice">
+            {Array.from({ length: 15 }, (_, i) => {
+              const k = i - 7;
+              const y = 210 + k * 20;
+              return (
+                <path key={i} d={`M 0 ${y} C 170 ${y}, 250 ${210 + k * 3}, 360 ${210 + k * 3} S 550 ${y}, 720 ${y}`}
+                  fill="none" stroke="rgb(var(--brand-500))" strokeOpacity={0.075 + (7 - Math.abs(k)) * 0.008} strokeWidth="1" />
+              );
+            })}
+          </svg>
+        </div>
+
+        <div className="relative grid items-start gap-8 lg:grid-cols-[1fr_310px] xl:grid-cols-[1fr_330px]">
           <div>
-            <Link href="/employability" className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-emerald-600 transition-colors hover:text-emerald-500">
-              <span className="live-dot" /> 河北水利电力学院 37 个公开专业 × 石家庄 2,371 条真实统招岗位 <ArrowRight size={11} />
+            <Link href="/employability" className="inline-flex items-center gap-2 rounded-full border border-ink-200/80 bg-surface-2/90 px-3 py-1 text-[11.5px] font-medium text-ink-600 transition-colors hover:border-brand-300 hover:text-brand-700">
+              <span className="live-dot" /> 河北水利电力学院 37 个专业 × 石家庄 2,371 条真实统招岗位 <ArrowRight size={11} />
             </Link>
-            <h2 className="mt-3 max-w-2xl text-[26px] font-semibold leading-[1.25] tracking-[-0.025em] text-ink-900 sm:text-[32px]">
-              让专业建设决策，从「凭经验」走向「有证据」
+
+            <h2 className="mt-5 text-[28px] font-bold leading-[1.2] tracking-[-0.035em] text-ink-900 sm:text-[36px] lg:text-[34px] xl:text-[40px]">
+              <span className="block">让专业建设决策，</span>
+              <span className="block"><span className="whitespace-nowrap">从「凭经验」走向</span><span className="whitespace-nowrap text-brand-600">「有证据」</span></span>
             </h2>
-            <p className="mt-3 max-w-2xl text-[13px] leading-[1.8] text-ink-500">
+            <p className="mt-3 font-serif text-[19px] italic leading-snug text-ink-500 sm:text-[22px]">
+              Evidence before intuition — align curriculum with real demand.
+            </p>
+            <p className="mt-4 max-w-2xl text-[13.5px] leading-[1.8] text-ink-600/90">
               把培养方案、课程大纲与岗位需求在「专业 → 培养目标 → 知识点」三个粒度对齐。导入校本方案替代目录推算，一键生成可导出 Word、可排入 8 学期的课程改革处方单，并联动沙盘、路径与报告闭环验证。
             </p>
-            <div className="mt-5 flex flex-wrap items-center gap-2.5">
-              <Link href="/employability" className="btn-primary"><ShieldCheck size={15} /> 37 专业 × 2,371 岗位实证 <ArrowRight size={13} /></Link>
-              <Link href="/plans" className="btn-ghost">校本培养方案库</Link>
-              <Link href="/copilot" className="btn-ghost"><Sparkles size={14} /> AI 诊断对话</Link>
+
+            <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <Link href="/employability" className="btn-primary group !px-4 !py-2.5">
+                <ShieldCheck size={15} /> 37 专业 × 2,371 岗位实证
+                <ArrowRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5" />
+              </Link>
+              <Link href="/plans" className="btn-ghost !py-2.5">校本培养方案库</Link>
+              <Link href="/copilot" className="btn-ghost !py-2.5"><Sparkles size={14} /> AI 诊断对话</Link>
             </div>
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink-100 pt-4 text-[11.5px] text-ink-500">
+
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink-100 pt-4 text-[11.5px] text-ink-500">
               {[
                 { href: '/majors', icon: BookOpen, label: '专业目录' },
                 { href: '/simulate', icon: SlidersHorizontal, label: '改革沙盘' },
@@ -148,39 +175,51 @@ export default function HomePage() {
                 return <Link key={x.href} href={x.href} className="inline-flex items-center gap-1.5 transition-colors hover:text-brand-600"><I size={12.5} className="text-ink-400" />{x.label}</Link>;
               })}
               <span className="ml-auto hidden items-center gap-1.5 text-[10.5px] text-ink-400 xl:inline-flex">
-                <kbd className="mono-num rounded border border-ink-200 bg-surface-2 px-1.5 py-0.5">Ctrl K</kbd> 全局搜索 · 密钥仅存服务端
+                <kbd className="mono-num rounded border border-ink-200 bg-surface-2 px-1.5 py-0.5">Ctrl K</kbd> 全局搜索
               </span>
             </div>
           </div>
 
-          {/* 当前诊断焦点：全部来自真实计算结果 */}
-          <div className="rounded-xl border border-ink-200/80 bg-surface-2/60 px-4 py-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11.5px] font-semibold text-ink-700">当前诊断焦点</span>
-              <span className="mono-num text-[10px] text-ink-400">{mode === 'llm' ? 'LLM AGENT' : 'DETERMINISTIC'}</span>
-            </div>
-            {data && focusTop ? (
-              <div className="mt-2 divide-y divide-ink-200/70">
-                <div className="py-2.5">
-                  <div className="flex items-center justify-between text-[10.5px] text-ink-500"><span>最高同质化风险对</span><span className="mono-num font-semibold text-rose-500">S = {focusTop.score}</span></div>
-                  <div className="mt-1 text-[12.5px] font-semibold leading-snug text-ink-900">{focusTop.a} <span className="font-normal text-ink-400">↔</span> {focusTop.b}</div>
-                </div>
-                <div className="flex items-center justify-between py-2.5 text-[11.5px]">
-                  <span className="text-ink-500">培养目标「培养不足」项</span>
-                  <span className="font-semibold text-ink-900 tabular-nums">{weakCount} <span className="font-normal text-ink-400">/ 12</span></span>
-                </div>
-                <div className="flex items-center justify-between py-2.5 text-[11.5px]">
-                  <span className="text-ink-500">课程知识点待调整</span>
-                  <span className="font-semibold text-ink-900 tabular-nums">{gapCount} <span className="font-normal text-ink-400">条建议</span></span>
-                </div>
+          {/* 当前诊断焦点：十字对位角标 + Clash Display 大数字 */}
+          <SpotlightBox className="card p-4 sm:p-5">
+            <div className="relative">
+            <span aria-hidden className="corner-marks pointer-events-none absolute -inset-2.5 opacity-45" />
+              <div className="flex items-center justify-between">
+                <span className="text-[11.5px] font-semibold tracking-wide text-ink-700">当前诊断焦点</span>
+                <span className="font-mono text-[10px] tracking-wider text-ink-400">{mode === 'llm' ? 'LLM AGENT' : 'LIVE ENGINE'}</span>
               </div>
-            ) : (
-              <div className="py-8 text-center text-xs text-ink-400">正在汇总三维诊断指标…</div>
-            )}
-            <Link href="/diagnosis" className="mt-1.5 flex items-center justify-between border-t border-ink-200/70 pt-2.5 text-[11.5px] font-medium text-brand-600 hover:underline">
-              查看三维诊断详情 <ArrowRight size={12} />
-            </Link>
-          </div>
+              {data && focusTop ? (
+                <div className="mt-3">
+                  <div className="rounded-xl border border-ink-100 bg-surface-2/70 p-3.5">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[10.5px] text-ink-500">最高同质化风险</span>
+                      <span className="font-display text-[13px] font-medium text-rose-500">S 指数</span>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                      <span className="font-display text-[38px] font-semibold leading-none tracking-tight text-ink-900 tabular-nums">{focusTop.score}</span>
+                      <span className="font-mono text-[10px] text-ink-400">阈值 0.60</span>
+                    </div>
+                    <div className="mt-2.5 text-[12px] font-semibold leading-snug text-ink-900">{focusTop.a} <span className="font-normal text-ink-400">↔</span> {focusTop.b}</div>
+                  </div>
+                  <div className="mt-3 divide-y divide-ink-100">
+                    <div className="flex items-center justify-between py-2 text-[11.5px]">
+                      <span className="text-ink-500">培养目标「培养不足」</span>
+                      <span className="font-display text-[15px] font-semibold text-ink-900 tabular-nums">{weakCount !== null ? <CountUp value={weakCount} /> : '—'} <span className="text-[11px] font-normal text-ink-400">/ 12</span></span>
+                    </div>
+                    <div className="flex items-center justify-between py-2 text-[11.5px]">
+                      <span className="text-ink-500">课程知识点待调整</span>
+                      <span className="font-display text-[15px] font-semibold text-ink-900 tabular-nums">{gapCount !== null ? <CountUp value={gapCount} /> : '—'} <span className="text-[11px] font-normal text-ink-400">条建议</span></span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-10 text-center text-xs text-ink-400">正在汇总三维诊断指标…</div>
+              )}
+              <Link href="/diagnosis" className="group mt-2 flex items-center justify-between border-t border-ink-100 pt-3 text-[11.5px] font-medium text-brand-600 hover:underline">
+                查看三维诊断详情 <ArrowRight size={12} className="transition-transform duration-150 group-hover:translate-x-0.5" />
+              </Link>
+            </div>
+          </SpotlightBox>
         </div>
       </div>
 
@@ -188,7 +227,7 @@ export default function HomePage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="精选专业 / 课程 / 知识点" value={data?.stats.sampledMajors ?? '—'} unit="个专业" tone="brand" icon={<GraduationCap />}
           hint={`${data?.stats.courseCount ?? '—'} 门课程 · ${data?.stats.knowledgePointCount ?? '—'} 个知识点`} />
-        <StatCard label="产业岗位需求样本" value={data?.stats.jdTotal.toLocaleString() ?? '—'} unit="条" tone="orange" icon={<Factory />}
+        <StatCard label="产业岗位需求样本" value={data?.stats.jdTotal ?? '—'} unit="条" tone="orange" icon={<Factory />}
           hint={`${data?.stats.jobCount ?? '—'} 类岗位 · ${data?.stats.skillCount ?? '—'} 个技能标签`} />
         <StatCard label="三维诊断高风险专业对" value={data?.topRisk.filter((r) => r.score >= 0.6).length ?? '—'} unit="组" tone="purple" icon={<ScanSearch />}
           hint="S = 0.3J + 0.4K + 0.3G，≥0.6 触发预警" />
@@ -200,10 +239,11 @@ export default function HomePage() {
 
       {/* 本次升级的前沿能力 */}
       <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[13px] font-semibold text-ink-900">前沿能力</span>
-            <span className="text-[11px] text-ink-400">从「诊断现状」扩展到「预演未来」与「个体路径」</span>
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-display text-[12px] font-semibold tracking-[.08em] text-brand-600">01</span>
+            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink-900">前沿能力</h2>
+            <span className="text-[11.5px] text-ink-400">从「诊断现状」扩展到「预演未来」与「个体路径」</span>
           </div>
           <Link href="/simulate" className="flex items-center gap-0.5 text-[11.5px] font-medium text-brand-600 hover:underline">进入改革沙盘 <ArrowUpRight size={12} /></Link>
         </div>
@@ -211,7 +251,7 @@ export default function HomePage() {
           {FRONTIER.map((x) => {
             const Icon = x.icon;
             return (
-              <Link href={x.href} key={x.n} className="card card-hover group p-5">
+              <SpotlightLink href={x.href} key={x.n} className="card card-hover group p-5">
                 <div className="flex items-center justify-between">
                   <div className="grid h-8 w-8 place-items-center rounded-lg bg-surface-2 text-brand-600"><Icon size={16} /></div>
                   <ArrowUpRight size={15} className="text-ink-300 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-600" />
@@ -219,13 +259,19 @@ export default function HomePage() {
                 <h3 className="mt-3.5 text-[14px] font-semibold tracking-[-0.01em] text-ink-900">{x.title}</h3>
                 <p className="mt-1.5 text-[12px] leading-relaxed text-ink-500">{x.desc}</p>
                 <div className="mt-3 text-[11px] text-ink-400">{x.points.join(' · ')}</div>
-              </Link>
+              </SpotlightLink>
             );
           })}
         </div>
       </div>
 
       {/* 图表区 */}
+      <div className="pt-2">
+        <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 px-0.5">
+          <span className="font-display text-[12px] font-semibold tracking-[.08em] text-brand-600">02</span>
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink-900">诊断证据与结构图谱</h2>
+          <span className="text-[11.5px] text-ink-400">宏观专业相似度 × 中观培养目标能力偏差</span>
+        </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <SectionHeader title="专业同质化热力图" sub="颜色越深表示课程结构、知识点覆盖与图谱拓扑越接近" icon={<Layers3 size={16} />} extra={<Badge tone="blue">宏观层</Badge>} />
@@ -236,8 +282,14 @@ export default function HomePage() {
           {radar ? <EChart option={radar} height={330} /> : <Loading />}
         </Card>
       </div>
+      </div>
 
       {/* 三维引擎入口 */}
+      <div className="pt-2">
+        <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 px-0.5">
+          <span className="font-display text-[12px] font-semibold tracking-[.08em] text-brand-600">03</span>
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink-900">三维递进式诊断引擎</h2>
+        </div>
       <div className="grid gap-3.5 lg:grid-cols-3">
         {[
           { n: '01', t: '宏观 · 专业同质化诊断', d: '课程 Jaccard + 知识点重叠率 + 图拓扑相似度，识别低水平重复建设专业', icon: Layers3, href: '/diagnosis?tab=macro' },
@@ -246,7 +298,7 @@ export default function HomePage() {
         ].map((x) => {
           const Icon = x.icon;
           return (
-            <Link href={x.href} key={x.n} className="card card-hover group flex items-start gap-3.5 p-5">
+            <SpotlightLink href={x.href} key={x.n} className="card card-hover group flex items-start gap-3.5 p-5">
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink-600 group-hover:text-brand-600"><Icon size={16} /></div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -255,11 +307,18 @@ export default function HomePage() {
                 </div>
                 <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{x.d}</p>
               </div>
-            </Link>
+            </SpotlightLink>
           );
         })}
       </div>
 
+      </div>
+
+      <div className="pt-2">
+        <div className="mb-3.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 px-0.5">
+          <span className="font-display text-[12px] font-semibold tracking-[.08em] text-brand-600">04</span>
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink-900">AI 技术底座与运行态势</h2>
+        </div>
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="flex h-full flex-col xl:col-span-2">
           <SectionHeader title="AI 技术能力矩阵" sub="逐项对齐赛道「AI 技术深度 35%」的六项评分细则，均可现场演示" icon={<Cpu size={16} />} extra={<Badge tone="green">35% 权重</Badge>} />
@@ -347,6 +406,7 @@ export default function HomePage() {
             </p>
           </Card>
         </div>
+      </div>
       </div>
     </div>
   );

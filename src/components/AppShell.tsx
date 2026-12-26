@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Network, ScanSearch, Bot, Database, FileText,
   GraduationCap, Sparkles, Menu, X, Cpu, CircleHelp, ExternalLink,
-  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap, ShieldCheck, BookOpenCheck,
+  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap, ShieldCheck, BookOpenCheck, User,
   PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -118,6 +118,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('puhe:status-refresh', refresh);
   }, [pathname]);
 
+  // 登录门户使用全屏沉浸式布局，不渲染侧栏与顶栏
+  if (pathname === '/login') return <>{children}</>;
+
   return (
     <div className="relative flex min-h-screen">
       <TechBackdrop />
@@ -227,6 +230,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <span className="live-dot" /> 在线
             </span>
             {status?.vision && <span className="hidden text-[11px] text-brand-600 2xl:inline">多模态已启用</span>}
+            <Link href="/login" title="登录门户" aria-label="登录门户"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-ink-200/80 bg-surface text-ink-500 transition-colors hover:border-brand-300 hover:text-brand-700">
+              <User size={14} strokeWidth={1.8} />
+            </Link>
             <ThemeToggle compact />
             <Link href="/copilot" className="btn-primary !h-8 !px-3 !py-0 !text-xs">
               <Sparkles size={13} /> 问问 AI

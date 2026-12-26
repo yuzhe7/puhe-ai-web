@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
+import { SpotlightBox } from './motion';
 
 export function Card({ children, className, pad = true }: { children: ReactNode; className?: string; pad?: boolean }) {
   return <section className={clsx('card', pad && 'p-5', className)}>{children}</section>;
@@ -23,8 +24,8 @@ export function SectionHeader({ title, sub, extra, icon }: { title: string; sub?
   );
 }
 
-/** 数字滚动：仅在值为数字时执行，尊重 prefers-reduced-motion */
-export function CountUp({ value, duration = 900, className }: { value: number; duration?: number; className?: string }) {
+/** 数字滚动：ease-out-expo 曲线，等宽数字不抖动，尊重 prefers-reduced-motion，保持原格式化结果 */
+export function CountUp({ value, duration = 850, className }: { value: number; duration?: number; className?: string }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(value); return; }
@@ -32,14 +33,14 @@ export function CountUp({ value, duration = 900, className }: { value: number; d
     const start = performance.now();
     const tick = (t: number) => {
       const p = Math.min(1, (t - start) / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
+      const eased = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
       setShown(value * eased);
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [value, duration]);
-  return <span className={clsx('mono-num', className)}>{Number.isInteger(value) ? Math.round(shown).toLocaleString() : shown.toFixed(1)}</span>;
+  return <span className={clsx('tabular-nums', className)}>{Number.isInteger(value) ? Math.round(shown).toLocaleString() : shown.toFixed(1)}</span>;
 }
 
 /** 轻量 SVG 迷你趋势线 */
@@ -74,20 +75,20 @@ export function StatCard({ label, value, unit, hint, tone = 'brand', icon, spark
 }) {
   const t = TONE[tone];
   return (
-    <div className="card card-hover relative p-4">
+    <SpotlightBox className="card card-hover p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11.5px] font-medium text-ink-500">{label}</div>
-        {icon && <div className={clsx('grid h-7 w-7 place-items-center rounded-lg [&_svg]:h-3.5 [&_svg]:w-3.5', t.iconBg, t.icon)}>{icon}</div>}
+        {icon && <div className={clsx('grid h-7 w-7 place-items-center rounded-lg border border-ink-200/50 [&_svg]:h-3.5 [&_svg]:w-3.5', t.iconBg, t.icon)}>{icon}</div>}
       </div>
-      <div className={clsx('mt-1.5 flex items-baseline gap-1.5', t.text)}>
+      <div className={clsx('mt-2 flex items-baseline gap-1.5', t.text)}>
         {typeof value === 'number'
-          ? <span className="text-[27px] font-semibold leading-none tracking-[-0.025em]"><CountUp value={value} /></span>
-          : <span className="text-[26px] font-semibold leading-none tracking-[-0.025em] tabular-nums">{value}</span>}
+          ? <span className="font-display text-[29px] font-semibold leading-none tracking-[-0.02em]"><CountUp value={value} /></span>
+          : <span className="font-display text-[27px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</span>}
         {unit && <span className="text-[11.5px] font-normal text-ink-400">{unit}</span>}
       </div>
-      {hint && <div className="mt-2 text-[11px] leading-snug text-ink-400">{hint}</div>}
+      {hint && <div className="mt-2.5 text-[11px] leading-snug text-ink-400">{hint}</div>}
       {spark && spark.length > 1 && <div className="mt-2 opacity-80"><Sparkline data={spark} color={t.spark} height={22} /></div>}
-    </div>
+    </SpotlightBox>
   );
 }
 

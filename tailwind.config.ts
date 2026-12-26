@@ -30,7 +30,9 @@ const config: Config = {
         neon: '#22d3ee',
       },
       fontFamily: {
-        sans: ['Inter', '"Segoe UI Variable Text"', '"Segoe UI"', '"PingFang SC"', '"Microsoft YaHei UI"', '"Microsoft YaHei"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+        sans: ['Satoshi', '"Segoe UI Variable Text"', '"Segoe UI"', '"PingFang SC"', '"Microsoft YaHei UI"', '"Microsoft YaHei"', 'system-ui', 'sans-serif'],
+        display: ['"Clash Display"', 'Satoshi', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+        serif: ['"Instrument Serif"', 'Georgia', '"Times New Roman"', 'serif'],
         mono: ['"Cascadia Mono"', '"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
       },
       boxShadow: {
@@ -52,9 +54,14 @@ const config: Config = {
         drift: { '0%': { transform: 'translate3d(0,0,0)' }, '100%': { transform: 'translate3d(0,-28px,0)' } },
         'spin-slow': { '0%': { transform: 'rotate(0)' }, '100%': { transform: 'rotate(360deg)' } },
         'bar-grow': { '0%': { transform: 'scaleX(0)' }, '100%': { transform: 'scaleX(1)' } },
+        'rise-in': {
+          '0%': { opacity: '0', transform: 'translateY(12px)', filter: 'blur(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)', filter: 'blur(0)' },
+        },
       },
       animation: {
-        'fade-up': 'fade-up .45s cubic-bezier(.22,1,.36,1) both',
+        'rise-in': 'rise-in .38s cubic-bezier(.2,0,0,1) both',
+        'fade-up': 'fade-up .4s cubic-bezier(.2,0,0,1) both',
         'pulse-soft': 'pulse-soft 1.6s ease-in-out infinite',
         'pulse-ring': 'pulse-ring 2.4s ease-out infinite',
         shimmer: 'shimmer 2.6s linear infinite',
