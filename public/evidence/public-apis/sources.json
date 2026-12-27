@@ -1,0 +1,77 @@
+{
+  "fetchedAt": "2026-12-25T02:35:46.547Z",
+  "architecture": "离线快照 → 本地确定性读取；运行时不请求任何外部 API，无需密钥",
+  "caliberNotice": "美国 BLS/O*NET 数据为国际职业参照，与平台内「28,640 条演示需求样本」「2,371 条石家庄统招公开记录」严格分层，不混算、不互推",
+  "unavailable": [
+    {
+      "name": "Open Skills (api.dataatwork.org)",
+      "reason": "当前网络不可达，文档最后更新于 2019 年，未纳入"
+    },
+    {
+      "name": "CollegeScoreCard.ed.gov",
+      "reason": "当前网络不可达（CONNECT 502），未纳入"
+    }
+  ],
+  "sources": [
+    {
+      "id": "paycrunch",
+      "name": "PayCrunch Salary API",
+      "url": "https://paycrunch.co/api.html",
+      "file": "paycrunch.json",
+      "license": "CC BY 4.0",
+      "data": "BLS OEWS May 2025，1,008 个美国职业年薪；estimated=true 为估算，不得当 BLS 数据引用",
+      "status": {
+        "count": 1008,
+        "ok": true
+      }
+    },
+    {
+      "id": "tryhired",
+      "name": "TryHired Career Core",
+      "url": "https://tryhired.co/data/career-core/",
+      "file": "tryhired.json",
+      "license": "CC BY 4.0 (O*NET) / U.S. public domain (BLS)",
+      "data": "160 个职业：薪资、2025–35 就业增长、学历门槛、远程能力与压力水平",
+      "status": {
+        "count": 160,
+        "ok": true
+      }
+    },
+    {
+      "id": "universities",
+      "name": "Universities List (Hipo)",
+      "url": "https://github.com/Hipo/university-domains-list",
+      "file": "universities.json",
+      "license": "Open data",
+      "data": "中国高校名称与域名对照，仅作目录校验",
+      "status": {
+        "count": 399,
+        "ok": true
+      }
+    },
+    {
+      "id": "opendictionary",
+      "name": "Open Dictionary API",
+      "url": "https://opendictionary.dev/docs/",
+      "file": "lexicon.json",
+      "license": "CC BY-SA 4.0",
+      "data": "Wiktionary 英文释义与同义词，仅作英文别名扩展",
+      "status": {
+        "count": 12,
+        "ok": true
+      }
+    },
+    {
+      "id": "benchmark",
+      "name": "Derived Benchmark",
+      "url": "local derivation",
+      "file": "benchmark.json",
+      "license": "derived from the above",
+      "data": "项目岗位 ↔ 美国职业显式映射对照表",
+      "status": {
+        "count": 16,
+        "ok": true
+      }
+    }
+  ]
+}

@@ -6,12 +6,13 @@ import { buildMajorLinks } from '@/lib/major-context';
 import dynamic from 'next/dynamic';
 import type { EChartsOption } from 'echarts';
 import {
-  GraduationCap, Search, Layers3, BookOpen, BriefcaseBusiness, ShieldCheck,
+  Search, Layers3, BookOpen, ShieldCheck,
   AlertTriangle, ArrowRight, SlidersHorizontal, Route, ScanSearch, Sparkles, X, Filter,
 } from 'lucide-react';
-import { Card, SectionHeader, Badge, Loading, ProgressBar, Empty } from '@/components/ui';
-import { TraceButton } from '@/components/TraceDrawer';
+import { Card, SectionHeader, Badge, Loading, Empty } from '@/components/ui';
 
+import schoolIndex from '../../../public/evidence/school.json';
+const schoolEvidence: Record<string, string[]> = schoolIndex;
 const EChart = dynamic(() => import('@/components/EChart'), { ssr: false, loading: () => <Loading /> });
 
 interface MajorRow {
@@ -55,11 +56,6 @@ interface Catalog {
   disclaimer: string;
 }
 
-const TAG_TONE: Record<string, 'blue' | 'green' | 'amber' | 'red' | 'gray' | 'orange'> = {
-  '2025新增': 'blue', '绿牌': 'green', '热度TOP': 'orange', '布点增长': 'blue',
-  '十大热门': 'amber', '就业预警': 'red', '试点基础': 'gray', '目录补录': 'blue',
-};
-
 type SortKey = 'heat' | 'name' | 'risk';
 interface FilterState { q: string; group: string; tag: string; discipline: string; sort?: SortKey }
 
@@ -83,6 +79,7 @@ export default function MajorsPage() {
   const [tag, setTag] = useState('');
   const [discipline, setDiscipline] = useState('');
   const [sort, setSort] = useState<SortKey>('heat');
+  const [overview,setOverview]=useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [hydrated, setHydrated] = useState(false);
@@ -191,40 +188,17 @@ export default function MajorsPage() {
   }, [data]);
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5">
-      <div className="tech-panel glow-border animate-fade-up rounded-2xl p-5 sm:p-6">
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="blue"><GraduationCap size={11} /> 热门专业目录</Badge>
-              <Badge tone="green">权威口径可追溯</Badge>
-              <Badge tone="orange">数据完整性自检</Badge>
-            </div>
-            <h2 className="mt-3 text-[21px] font-bold tracking-tight text-ink-900 sm:text-[25px]">从 12 个试点专业，扩展到覆盖国家战略与就业热度的专业全景</h2>
-            <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-              目录按教育部《本科专业目录（2025 年）》新增专业、麦可思绿牌/红黄牌、高考热度榜与近五年布点增长 TOP4 整理，
-              每个专业都配套课程、知识点、产业岗位与技能标签，可直接进入三维诊断、改革沙盘与能力路径。
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {[
-              { l: '收录专业', v: data?.stats.majors ?? '—' }, { l: '课程', v: data?.stats.courses ?? '—' },
-              { l: '知识点', v: data?.stats.knowledgePoints ?? '—' }, { l: '岗位', v: data?.stats.jobs ?? '—' },
-              { l: '技能', v: data?.stats.skills ?? '—' }, { l: 'JD 样本', v: data?.stats.jdTotal.toLocaleString() ?? '—' },
-            ].map((s) => (
-              <div key={s.l} className="rounded-xl border border-ink-200/70 bg-surface-2/70 px-3 py-2">
-                <div className="text-[10px] text-ink-400">{s.l}</div>
-                <div className="mono-num mt-0.5 text-[17px] font-bold text-ink-900">{s.v}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="relative z-10 mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-[10.5px] leading-relaxed text-amber-800">
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-          <span>{data?.disclaimer || '专业目录取自公开权威资料口径，课程/学时/在招数/薪资为教学演示抽样数据。'} 全国本科专业共 {data?.stats.catalogMajorCount ?? 845} 种，本系统按「可与产业岗位 JD 语义对齐」原则选样，未穷尽全部专业。</span>
-        </div>
+    <div className="study-directory mx-auto max-w-[1400px] space-y-5">
+      <div className="lab-head">
+        <div><h2>专业目录</h2><p>{data?.total??'—'} 个分析样本可进入诊断、学习路径和改革沙盘。全国目录另含学校课程与招聘条件。</p></div>
+        <Link className="btn-primary" href={`/majors/library?q=${encodeURIComponent(q)}`}>{q?'在全国目录中搜索':'全国本科专业目录 · 883 种'} <ArrowRight size={15}/></Link>
       </div>
-
+      <div className="study-switch"><div className="inline-flex">
+        <button aria-pressed={!overview} className={!overview?'text-white':''} onClick={()=>setOverview(false)}>专业清单</button>
+        <button aria-pressed={overview} className={overview?'text-white':''} onClick={()=>setOverview(true)}>分类与数据来源</button>
+      </div></div>
+      {overview?<div className="space-y-4">
+        <p className="text-sm leading-7">{data?.disclaimer} 样本共 {data?.stats.courses} 门课程、{data?.stats.knowledgePoints} 个知识点、{data?.stats.jobs} 类岗位、{data?.stats.skills} 项技能。模拟需求汇总量 {data?.stats.jdTotal.toLocaleString()}。</p>
       {data && (
         <div className={`animate-fade-up rounded-2xl border p-3.5 ${data.integrity.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-rose-200 bg-rose-50/60'}`}>
           <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
@@ -238,75 +212,17 @@ export default function MajorsPage() {
         </div>
       )}
 
-      {/* 筛选 */}
-      <Card className="animate-fade-up">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-[220px] flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索专业名称 / 代码 / 学院 / 课程…" className="input !py-2 !pl-9 !text-xs" />
-            {q && <button onClick={() => setQ('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 hover:text-rose-600"><X size={13} /></button>}
-          </div>
-          <select value={tag} onChange={(e) => setTag(e.target.value)} className="input !w-auto !py-2 !text-xs">
-            <option value="">全部标签</option>
-            {(data?.tags ?? []).map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <select value={discipline} onChange={(e) => setDiscipline(e.target.value)} className="input !w-auto !py-2 !text-xs">
-            <option value="">全部学科大类</option>
-            {data?.disciplineOptions.map((o) => <option key={o.id} value={o.id}>{o.name}（{o.count}）</option>)}
-          </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="input !w-auto !py-2 !text-xs">
-            <option value="heat">按热度排序</option>
-            <option value="risk">按同质化风险</option>
-            <option value="name">按名称排序</option>
-          </select>
-          <span className="chip border-ink-200 bg-surface-2 text-[10px] text-ink-500"><Filter size={11} /> {data?.matched ?? 0} / {data?.total ?? 0}</span>
-          {hasFilter && (
-            <button onClick={clearFilters} className="btn-ghost !py-2 !text-xs"><X size={12} /> 清空筛选</button>
-          )}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <button onClick={() => setGroup('')} className={`chip text-[10.5px] ${!group ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-ink-200 bg-surface-2 text-ink-500'}`}>全部分类</button>
-          {data?.groupFacets.map((g) => (
-            <button key={g.name} onClick={() => g.count > 0 && setGroup(group === g.name ? '' : g.name)} disabled={g.count === 0}
-              className={`chip text-[10.5px] ${g.count === 0 ? 'cursor-not-allowed border-ink-200 bg-surface-2 text-ink-300 opacity-60' : group === g.name ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-ink-200 bg-surface-2 text-ink-500 hover:border-brand-300'}`}>
-              {g.name} <span className="mono-num opacity-60">{g.count}</span>
-            </button>
-          ))}
-        </div>
-        {data && data.matched === 0 && hasFilter && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-[10.5px] leading-relaxed text-amber-800">
-            <AlertTriangle size={12} className="shrink-0" />
-            <span>当前条件无匹配（{activeConditions}）。上方分类数字已按其余条件重算，可逐个清除或</span>
-            <button onClick={clearFilters} className="font-semibold underline hover:text-amber-900">一键清空筛选</button>
-          </div>
-        )}
-        {error && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-[10.5px] text-rose-700">
-            <AlertTriangle size={12} className="shrink-0" /> 专业目录加载失败：{error}（下方统计可能仍为上一次成功结果）
-            <button onClick={() => setRetryKey((k) => k + 1)} className="ml-auto font-semibold underline hover:text-rose-900">重试</button>
-          </div>
-        )}
-        {!error && !!data?.filterWarnings?.length && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-[10.5px] text-amber-800">
-            <AlertTriangle size={12} className="shrink-0" /> {data.filterWarnings?.join('；')}
-          </div>
-        )}
-        {hasFilter && !error && (
-          <div className="mt-2 text-[9.5px] leading-relaxed text-ink-400">分类与学科下拉中的数字按其余筛选条件重算；下方「学科大类自动归类」「分类分布」为全量统计口径。</div>
-        )}
-      </Card>
-
       {data?.taxonomy && (
         <Card className="animate-fade-up">
           <SectionHeader
             title="学科大类自动归类"
-            sub="7 个指定类 + 其余专业按语义自动归类，全量覆盖、依据可审计（卡片数量为全量统计，不受筛选影响）"
+            sub="7 个指定类 + 其余专业按语义自动归类，全量覆盖、依据可审计（数量为全量统计，不受筛选影响）"
             icon={<Layers3 size={16} />}
-            extra={<Badge tone="blue">NEW</Badge>}
+            
           />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[
-              { l: '收录专业', v: data.taxonomy.total },
+              { l: '分析专业', v: data.taxonomy.total },
               { l: '指定类', v: `${data.taxonomy.specifiedCategories} 类 / ${data.taxonomy.specifiedCount} 个` },
               { l: '自动归类', v: `${data.taxonomy.autoCategories} 类 / ${data.taxonomy.autoCount} 个` },
               { l: '覆盖率', v: `${data.taxonomy.coverage}%` },
@@ -331,7 +247,7 @@ export default function MajorsPage() {
             {data.taxonomy.categories.filter((c) => c.count > 0).map((cat) => (
               <button
                 key={cat.id}
-                onClick={() => setDiscipline(discipline === cat.id ? '' : cat.id)}
+                onClick={() => {setDiscipline(discipline === cat.id ? '' : cat.id);setOverview(false);window.scrollTo(0,0);}}
                 className={`w-full rounded-xl border p-3 text-left transition-all ${discipline === cat.id ? 'border-brand-400 bg-brand-50/70 shadow-sm' : 'border-ink-200/70 bg-surface-2 hover:border-brand-300'}`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -384,6 +300,64 @@ export default function MajorsPage() {
         </Card>
       </div>
 
+      </div>:<>
+      <Card className="animate-fade-up">
+        <div className="directory-filters">
+          <div className="relative min-w-0 flex-1">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <input aria-label="筛选分析样本" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索专业名称 / 代码 / 学院 / 课程…" className="input !py-2 !pl-9 !text-xs" />
+            {q && <button aria-label="清除搜索" onClick={() => setQ('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 hover:text-rose-600"><X size={13} /></button>}
+          </div>
+          <select value={tag} onChange={(e) => setTag(e.target.value)} className="input !w-auto !py-2 !text-xs">
+            <option value="">全部标签</option>
+            {(data?.tags ?? []).map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <select value={discipline} onChange={(e) => setDiscipline(e.target.value)} className="input !w-auto !py-2 !text-xs">
+            <option value="">全部学科大类</option>
+            {data?.disciplineOptions.map((o) => <option key={o.id} value={o.id}>{o.name}（{o.count}）</option>)}
+          </select>
+          <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="input !w-auto !py-2 !text-xs">
+            <option value="heat">按热度排序</option>
+            <option value="risk">按同质化风险</option>
+            <option value="name">按名称排序</option>
+          </select>
+          <span className="chip border-ink-200 bg-surface-2 text-[10px] text-ink-500"><Filter size={11} /> {data?.matched ?? 0} / {data?.total ?? 0}</span>
+          {hasFilter && (
+            <button onClick={clearFilters} className="btn-ghost !py-2 !text-xs"><X size={12} /> 清空筛选</button>
+          )}
+        </div>
+        <div className="directory-groups" aria-label="来源分类">
+          <button onClick={() => setGroup('')} className={`chip text-[10.5px] ${!group ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-ink-200 bg-surface-2 text-ink-500'}`}>全部分类</button>
+          {data?.groupFacets.map((g) => (
+            <button key={g.name} onClick={() => g.count > 0 && setGroup(group === g.name ? '' : g.name)} disabled={g.count === 0}
+              className={`chip text-[10.5px] ${g.count === 0 ? 'cursor-not-allowed border-ink-200 bg-surface-2 text-ink-300 opacity-60' : group === g.name ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-ink-200 bg-surface-2 text-ink-500 hover:border-brand-300'}`}>
+              {g.name} <span className="mono-num opacity-60">{g.count}</span>
+            </button>
+          ))}
+        </div>
+        {data && data.matched === 0 && hasFilter && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-[10.5px] leading-relaxed text-amber-800">
+            <AlertTriangle size={12} className="shrink-0" />
+            <span>当前条件无匹配（{activeConditions}）。上方分类数字已按其余条件重算，可逐个清除或</span>
+            <button onClick={clearFilters} className="font-semibold underline hover:text-amber-900">一键清空筛选</button>
+          </div>
+        )}
+        {error && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-[10.5px] text-rose-700">
+            <AlertTriangle size={12} className="shrink-0" /> 专业目录加载失败：{error}（下方统计可能仍为上一次成功结果）
+            <button onClick={() => setRetryKey((k) => k + 1)} className="ml-auto font-semibold underline hover:text-rose-900">重试</button>
+          </div>
+        )}
+        {!error && !!data?.filterWarnings?.length && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-[10.5px] text-amber-800">
+            <AlertTriangle size={12} className="shrink-0" /> {data.filterWarnings?.join('；')}
+          </div>
+        )}
+        {hasFilter && !error && (
+          <div className="mt-2 text-[9.5px] leading-relaxed text-ink-400">分类与学科下拉中的数字按其余筛选条件重算；「分类与数据来源」中的数量为全量统计口径。</div>
+        )}
+      </Card>
+
       {/* 专业卡片 */}
       <div>
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -392,71 +366,43 @@ export default function MajorsPage() {
           {loading && <span className="text-[10.5px] text-ink-400">检索中…</span>}
         </div>
         {error ? <Empty text={`数据获取失败：${error}（请点击上方「重试」）`} /> : !data ? <Loading /> : !rows.length ? <Empty text="没有匹配的专业，试试清空筛选条件" /> : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="directory-list">
             {rows.map((m) => {
               const open = expanded === m.name;
+              const school = schoolEvidence[m.name];
               const links = buildMajorLinks(m);
               return (
-                <div key={m.name} className="card card-hover animate-fade-up p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <h3 className="truncate text-[13.5px] font-semibold text-ink-900">{m.name}</h3>
-                        <Badge tone={TAG_TONE[m.tag] || 'gray'}>{m.tag}</Badge>
-                        <Badge tone={m.disciplineKind === 'specified' ? 'blue' : 'gray'}>{m.disciplineName}</Badge>
-                        <Badge tone={m.scope === '试点校' ? 'green' : 'gray'}>{m.scope}</Badge>
-                      </div>
-                      <div className="mono-num mt-1 text-[10px] text-ink-400">{m.code} · {m.college} · {m.scope === '试点校' ? '试点抽样专业' : '学科目录观察池（非试点校开设）'}</div>
-                    </div>
-                    <div className="mono-num shrink-0 text-right text-[17px] font-bold text-brand-600">{m.heat}<span className="text-[9px] font-normal text-ink-400">热度</span></div>
+                <div key={m.name} className="directory-row">
+                  <div className="directory-summary">
+                    <div><h3>{m.name}</h3><small>{m.code}　{m.college}</small></div>
+                    <div><span>{m.disciplineName}</span><small>{m.tag} · 热度 {m.heat}</small></div>
+                    <div><span>{m.courseCount} 门课程</span><small>{m.kpCount} 个知识点</small></div>
+                    <div><span>{m.matchedJobs[0]?.title||'暂无岗位匹配'}</span><small>{m.scope} · {m.matchedJobs.length} 个匹配岗位</small></div>
                   </div>
-                  <div className="mt-2"><ProgressBar value={m.heat} tone={m.tag === '就业预警' ? 'orange' : 'brand'} /></div>
-                  <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                    {[
-                      { l: '课程', v: m.courseCount, i: BookOpen },
-                      { l: '知识点', v: m.kpCount, i: Layers3 },
-                      { l: '匹配岗位', v: m.matchedJobs.length, i: BriefcaseBusiness },
-                    ].map((x) => {
-                      const I = x.i;
-                      return (
-                        <div key={x.l} className="rounded-lg bg-surface-2 py-1.5">
-                          <div className="flex items-center justify-center gap-1 text-[9.5px] text-ink-400"><I size={10} /> {x.l}</div>
-                          <div className="mono-num mt-0.5 text-[13px] font-semibold text-ink-800">{x.v}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {m.matchedJobs.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1">
-                      {m.matchedJobs.slice(0, 2).map((j) => (
-                        <TraceButton key={j.title} target={{ kind: 'match', a: m.name, b: j.title }} className="chip border-ink-200 bg-surface-2 text-[9.5px] text-ink-500">
-                          {j.title} <span className="mono-num text-brand-600">{j.score}</span>
-                        </TraceButton>
-                      ))}
-                    </div>
-                  )}
-                  {m.topRisk && (
-                    <div className="mt-2 flex items-center gap-1.5 text-[9.5px] text-ink-400">
-                      <AlertTriangle size={10} className="text-amber-600" /> 同质化最高：{m.topRisk.other}{' '}
-                      <TraceButton target={{ kind: 'similarity', a: m.name, b: m.topRisk.other }} className="mono-num text-amber-700">S={m.topRisk.score}</TraceButton>
-                    </div>
-                  )}
-                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-ink-100 pt-3">
+                  <div className="directory-links">
                     <Link href={links.simulate} title={`自动匹配目标岗位：${m.matchedJobs[0]?.title || '契合度最高岗位'}`} className="btn-ghost !px-2 !py-1.5 !text-[10px]"><SlidersHorizontal size={11} /> 沙盘</Link>
                     <Link href={links.diagnosis} title={`自动匹配对比专业：${m.topRisk?.other || '同质化最高专业'}`} className="btn-ghost !px-2 !py-1.5 !text-[10px]"><ScanSearch size={11} /> 诊断</Link>
                     <Link href={links.path} title={`自动匹配目标岗位：${m.matchedJobs[0]?.title || '契合度最高岗位'}`} className="btn-ghost !px-2 !py-1.5 !text-[10px]"><Route size={11} /> 路径</Link>
-                    <button onClick={() => setExpanded(open ? null : m.name)} className="btn-ghost ml-auto !px-2 !py-1.5 !text-[10px]">{open ? '收起' : '详情'}</button>
+                    <Link className="text-xs text-teal-800" href={`/majors/profile?major=${m.code}`}>专业画像</Link>
+                    <button aria-expanded={open} onClick={() => setExpanded(open ? null : m.name)} className="btn-ghost ml-auto !px-2 !py-1.5 !text-[10px]">{open ? '收起' : '详情'}</button>
                   </div>
                   {open && (
                     <div className="mt-3 animate-fade-up rounded-xl border border-brand-100 bg-brand-50/50 p-3">
+                      <p className="mb-2 text-xs leading-6">{m.matchedJobs.map(j=>j.title+' '+j.score).join('　')}
+                        {m.topRisk && <span className="block">最相近专业 · {m.topRisk.other}　相似度 {m.topRisk.score}</span>}</p>
                       <div className="text-[10.5px] font-semibold text-brand-700">培养目标</div>
                       <ul className="mt-1 space-y-1 text-[10px] leading-relaxed text-ink-600">
                         {m.objectives.map((o, i) => <li key={i}>· {o}</li>)}
                       </ul>
-                      <div className="mt-2 text-[10.5px] font-semibold text-brand-700">课程体系（{m.courses.length}）</div>
+                      <div className="mt-2 text-[10.5px] font-semibold text-brand-700">模拟课程（{m.courses.length}）</div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {m.courses.map((c) => <span key={c} className="rounded bg-surface px-1.5 py-0.5 text-[9.5px] text-ink-600">{c}</span>)}
                       </div>
+                      {school && <div className="mt-3 border-t border-ink-200 pt-3 text-xs leading-6">
+                        <a href={school[0]} target="_blank" rel="noreferrer" className="font-semibold text-brand-700">河北水利电力学院 · 招生网课程摘录 ↗</a>
+                        <p>{school[1]}</p>
+                      </div>}
+                      <Link className="mt-3 inline-block text-xs text-brand-700" href={`/majors/library?q=${m.code}`}>查专业目录与统招条件 →</Link>
                     </div>
                   )}
                 </div>
@@ -466,6 +412,7 @@ export default function MajorsPage() {
         )}
       </div>
 
+      </>}
       <div className="card flex flex-wrap items-center gap-3 p-4">
         <Sparkles size={16} className="text-brand-600" />
         <span className="text-[11.5px] text-ink-600">想看某个专业改课后会发生什么？进入改革沙盘拖动学时，或让 AI 在预算内自动寻优。</span>

@@ -22,7 +22,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         {error.digest && <p className="mono-num mt-2 text-[10px] text-ink-400">错误标识：{error.digest}</p>}
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button onClick={reset} className="btn-primary !text-xs"><RotateCcw size={14} /> 重试</button>
-          <Link href="/" className="btn-ghost !text-xs"><Home size={14} /> 返回总览</Link>
+          <Link href="/workspace" className="btn-ghost !text-xs"><Home size={14} /> 返回总览</Link>
         </div>
       </div>
     </div>

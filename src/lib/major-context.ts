@@ -47,7 +47,7 @@ export function buildMajorLinks(m: MajorContextRow): MajorLinks {
   const cmpQ = compare ? `&compare=${encodeURIComponent(compare.name)}` : '';
   return {
     simulate: `/simulate?major=${major}${jobQ}`,
-    diagnosis: `/diagnosis?tab=macro&major=${major}${cmpQ}`,
+    diagnosis: `/diagnosis?tab=macro&scope=all&major=${major}${cmpQ}`,
     path: `/path?major=${major}${jobQ}`,
   };
 }

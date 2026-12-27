@@ -7,8 +7,12 @@
  *  - 对会消耗大模型 token 的端点做单实例内存滑动窗口限流
  *  - 启动时可自检「专业→课程→知识点」「岗位→技能」引用完整性
  */
+import { randomUUID } from 'node:crypto';
 import { majors, courses, jobs, skills, knowledgePoints } from './dataset';
+import type { DataScope } from './data-scope';
 import type { Layer, Side } from './types';
+
+export const DATA_SCOPES = ['school', 'all'] as const;
 
 export const LIMITS = {
   QUERY: 1200,
@@ -66,6 +70,10 @@ export function validCourse(v: unknown, fallback = '数据结构'): string {
 export function validLayer(v: unknown, fallback: Layer = 'macro'): Layer {
   return oneOf<Layer>(v, ['macro', 'meso', 'micro'], fallback);
 }
+/** 分析范围白名单：非法值回退到本校，避免观察池数据意外进入诊断。 */
+export function validScope(v: unknown, fallback: DataScope = 'school'): DataScope {
+  return oneOf<DataScope>(v, DATA_SCOPES, fallback);
+}
 export function validSides(v: unknown): Side[] {
   if (!Array.isArray(v)) return ['supply', 'demand'];
   const out = v.filter((x): x is Side => x === 'supply' || x === 'demand').slice(0, 2);
@@ -104,14 +112,72 @@ export function validKnown(v: unknown): string[] {
   return Array.from(new Set(v.filter((x): x is string => typeof x === 'string' && KP_NAMES.has(x)))).slice(0, LIMITS.KNOWN);
 }
 
+const OWNER_COOKIE = 'puhe_owner';
+const OWNER_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function requestOwner(req: Request): string | null {
+  const cookie = req.headers.get('cookie') || '';
+  const match = cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${OWNER_COOKIE}=`));
+  const value = match?.slice(OWNER_COOKIE.length + 1) || '';
+  return OWNER_PATTERN.test(value) ? value : null;
+}
+
+export function ownerForRequest(req: Request): string {
+  return requestOwner(req) || randomUUID();
+}
+
+export function ownerJson(req: Request, body: unknown, init: ResponseInit = {}, ownerOverride?: string): Response {
+  const existing = requestOwner(req);
+  const owner = existing || ownerOverride || ownerForRequest(req);
+  const trustProxy = process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1';
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim();
+  const secure = new URL(req.url).protocol === 'https:' || (trustProxy && forwardedProto === 'https');
+  const headers = new Headers(init.headers);
+  headers.set('Cache-Control', 'no-store');
+  if (!existing) {
+    headers.set('Set-Cookie', `${OWNER_COOKIE}=${owner}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure ? '; Secure' : ''}`);
+  }
+  return Response.json(body, { ...init, headers });
+}
+
+export async function readBodyBytesLimited(req: Request, maxBytes: number): Promise<{ ok: true; bytes: Uint8Array } | { ok: false }> {
+  if (!req.body) return { ok: true, bytes: new Uint8Array() };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return { ok: true, bytes };
+}
+
 /* --------------------------------------------------------------- 限流 */
 interface Bucket { hits: number[] }
 const buckets = new Map<string, Bucket>();
+const MAX_RATE_BUCKETS = 5000;
 let lastPrune = Date.now();
 
 export function clientIp(headers: Headers): string {
-  const fwd = headers.get('x-forwarded-for');
-  return (fwd ? fwd.split(',')[0] : headers.get('x-real-ip') || 'local').trim().slice(0, 64);
+  if (process.env.TRUST_PROXY !== 'true' && process.env.TRUST_PROXY !== '1') return 'local';
+  const configuredHops = Number(process.env.TRUST_PROXY_HOPS || 1);
+  const hops = Number.isFinite(configuredHops) ? Math.max(1, Math.min(5, Math.floor(configuredHops))) : 1;
+  const forwarded = headers.get('x-forwarded-for')?.split(',').map((value) => value.trim()).filter(Boolean) || [];
+  if (forwarded.length) return forwarded[Math.max(0, forwarded.length - hops)].slice(0, 64);
+  return (headers.get('x-real-ip') || 'local').trim().slice(0, 64);
 }
 
 /**
@@ -125,7 +191,14 @@ export function checkRateLimit(key: string, limit = 30, windowMs = 60_000): { ok
     buckets.forEach((b, k) => { if (!b.hits.length || now - b.hits[b.hits.length - 1] > windowMs) buckets.delete(k); });
     if (buckets.size > 5000) Array.from(buckets.keys()).slice(0, 2500).forEach((k) => buckets.delete(k));
   }
-  const bucket = buckets.get(key) || { hits: [] };
+  let bucket = buckets.get(key);
+  if (!bucket) {
+    if (buckets.size >= MAX_RATE_BUCKETS) {
+      return { ok: false, remaining: 0, retryAfter: Math.max(1, Math.ceil(windowMs / 1000)) };
+    }
+    bucket = { hits: [] };
+    buckets.set(key, bucket);
+  }
   bucket.hits = bucket.hits.filter((t) => now - t < windowMs);
   if (bucket.hits.length >= limit) {
     buckets.set(key, bucket);

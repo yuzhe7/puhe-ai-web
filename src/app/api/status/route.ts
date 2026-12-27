@@ -48,6 +48,7 @@ export async function GET() {
       'runtime-model-config', 'model-connectivity-test', 'xiaomi-ocr-0', 'ocr-to-rag',
       'discipline-taxonomy', 'auto-major-classification', 'law-discipline-expansion', 'major-scope-layer',
       'deep-link-auto-match', 'context-aware-analysis', 'score-trace', 'self-check', 'deliverable-export', 'agent-eval',
+      'hybrid-rag', 'strict-numeric-grounding', 'multi-constraint-reform', 'data-scope-isolation', 'guided-demo',
     ],
     endpoints: ['/api/chat', '/api/analyze', '/api/rag', '/api/ingest', '/api/mcp', '/api/simulate', '/api/path', '/api/research', '/api/syllabus', '/api/majors', '/api/status', '/api/models', '/api/models/test', '/api/ocr', '/api/trace', '/api/selfcheck', '/api/export', '/api/eval'],
     integrity: dataIntegrityReport(),

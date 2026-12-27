@@ -3,6 +3,7 @@ import { majors, courses, jobs, skills, knowledgePoints, demoStats } from '@/lib
 import { crossSideMatch, similarityMatrix } from '@/lib/graph';
 import { groupOf, majorMeta, MAJOR_GROUPS, MAJOR_SOURCES } from '@/lib/hot-majors';
 import { buildTaxonomy, classifyMajor, DISCIPLINE_CATEGORIES } from '@/lib/major-taxonomy';
+import { isPilotMajor, majorsInScope, scopeLabel } from '@/lib/data-scope';
 import { dataIntegrityReport, safeString, checkRateLimit, clientIp, rateLimitResponse } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -15,12 +16,18 @@ const VALID_DISCIPLINES = new Set(DISCIPLINE_CATEGORIES.map((c) => c.id));
 const TAG_LIST = Array.from(VALID_TAGS);
 const DISCIPLINE_META = DISCIPLINE_CATEGORIES.map(({ id, name, kind, description }) => ({ id, name, kind, description }));
 const SOURCES = MAJOR_SOURCES;
+const SCHOOL_STATS = {
+  school: majorsInScope('school').length,
+  observationPool: majors.filter((m) => !isPilotMajor(m)).length,
+  total: majors.length,
+};
 const STATS = {
   majors: majors.length, courses: courses.length, knowledgePoints: knowledgePoints.length,
   jobs: jobs.length, skills: skills.length, jdTotal: demoStats.jdTotal,
   catalogMajorCount: demoStats.majorCount,
+  schoolStats: SCHOOL_STATS,
 };
-const DISCLAIMER = '专业目录取自公开权威资料口径，课程/学时/在招数/薪资为教学演示抽样数据，非真实统计；系统未穷尽全国 845 种本科专业；标注「观察池」的专业仅为学科目录覆盖演示，不表示试点校实际开设，试点校实际专业为 12 个抽样专业。';
+const DISCLAIMER = '专业目录取自公开权威资料口径，课程/学时/在招数/薪资为教学演示抽样数据，非真实统计；试点和观察池均为分析样本，学校专业信息以招生网为准。';
 
 /** 一次遍历计数，替代「对每个分组各 filter 一次」的 O(n²) */
 function countBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, number> {
@@ -59,7 +66,7 @@ function matchesQuery(r: SearchableRow, q: string): boolean {
 function createSnapshot() {
   const courseByName = new Map(courses.map((c) => [c.name, c]));
   const riskByMajor = new Map<string, { other: string; score: number }>();
-  for (const cell of similarityMatrix()) {
+  for (const cell of similarityMatrix('all')) {
     if (cell.a === cell.b) continue;
     const pairs: [string, string][] = [[cell.a, cell.b], [cell.b, cell.a]];
     for (const [name, other] of pairs) {
@@ -90,7 +97,7 @@ function createSnapshot() {
       name: m.name, code: m.code, college: m.college, category: m.category, students: m.students,
       group: meta.group, sourceId: meta.sourceId, tag: meta.tag, heat: meta.heat,
       // 口径分层：试点校抽样专业 vs 全国学科目录观察池（后者不表示试点校实际开设）
-      scope: meta.sourceId === 'pilot' ? '试点校' : '观察池',
+      scope: isPilotMajor(m) ? '试点校' : '观察池',
       courseCount: owned.length, kpCount: kpSet.size, objectives: m.objectives,
       courses: m.courses, matchedJobs: matched,
       discipline: cls.id, disciplineName: cls.name, disciplineKind: cls.kind,
@@ -125,6 +132,7 @@ export async function GET(req: NextRequest) {
   // 命令面板专用精简清单：只在用户首次唤起 ⌘K 时拉取一次，避免数据集进入首屏 bundle
   if (req.nextUrl.searchParams.get('brief') === '1') {
     return Response.json({
+      scope: 'all', scopeLabel: scopeLabel('all'), schoolStats: SCHOOL_STATS,
       majors: majors.map((m) => ({ name: m.name, code: m.code, college: m.college, category: m.category })),
       courses: courses.map((c) => ({ name: c.name, credits: c.credits, hours: c.hours, category: c.category, keywords: `${c.name} ${c.knowledgePoints.join(' ')}` })),
       jobs: jobs.map((j) => ({ title: j.title, industry: j.industry, count: j.count, keywords: `${j.title} ${j.skills.join(' ')}` })),
@@ -159,6 +167,7 @@ export async function GET(req: NextRequest) {
     .map((c) => ({ ...c, count: disciplineCounts.get(c.id) || 0 }));
 
   return Response.json({
+    scope: 'all', scopeLabel: scopeLabel('all'),
     rows: filtered,
     total: rows.length,
     matched: filtered.length,
@@ -171,6 +180,7 @@ export async function GET(req: NextRequest) {
     sources: SOURCES,
     integrity,
     stats: STATS,
+    schoolStats: SCHOOL_STATS,
     disclaimer: DISCLAIMER,
   });
 }

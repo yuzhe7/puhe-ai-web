@@ -9,6 +9,7 @@ import { retrieve } from '../rag';
 import { routeIntent, runTool } from './tools';
 import { guardInput, verifyGrounding, confidenceOf, FALLBACK_ANSWER } from './safety';
 import type { StreamEvent } from '../types';
+import type { DataScope } from '../data-scope';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -85,6 +86,8 @@ function composeAnswer(query: string, toolOutputs: { name: string; content: stri
 export async function* runLocalAgent(
   query: string,
   _history: { role: string; content: string }[] = [],
+  scope: DataScope = 'school',
+  ownerId?: string,
 ): AsyncGenerator<StreamEvent> {
   const guard = guardInput(query);
   yield { type: 'safety', level: guard.level, text: guard.text };
@@ -94,10 +97,10 @@ export async function* runLocalAgent(
   yield { type: 'step', agent: '规划智能体', stage: '意图解析', text: '拆解问题 → 编排「宏观 / 中观 / 微观」工具链' };
   await sleep(120);
 
-  const plan = routeIntent(q);
+  const plan = routeIntent(q, scope);
   yield { type: 'step', agent: '规划智能体', stage: '任务编排', text: `已规划 ${plan.length} 步：${plan.map((p) => p.name).join(' → ')}` };
 
-  const hits = retrieve(q, 4);
+  const hits = retrieve(q, 4, ownerId);
   yield { type: 'step', agent: '检索智能体', stage: 'RAG 召回', text: `从 ${5} 类语料中召回 ${hits.length} 条证据（TF-IDF + 跨域术语扩展）` };
   if (hits.length) {
     yield { type: 'citations', items: hits.map((h) => ({ source: h.source, title: h.title, snippet: h.text.slice(0, 140) })) };
@@ -107,7 +110,7 @@ export async function* runLocalAgent(
   const outputs: { name: string; content: string }[] = [];
   for (const step of plan) {
     yield { type: 'step', agent: step.name === 'retrieve_knowledge' ? '检索智能体' : '对齐智能体', stage: 'Function Calling', text: `调用 ${step.name}` };
-    const out = runTool(step.name, step.args);
+    const out = runTool(step.name, step.args, scope, ownerId);
     outputs.push({ name: step.name, content: out.content });
     yield { type: 'tool', name: step.name, label: step.name, args: step.args, summary: out.summary };
     if (out.card) yield { type: 'card', card: out.card };

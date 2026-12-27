@@ -5,47 +5,46 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Network, ScanSearch, Bot, Database, FileText,
-  GraduationCap, ChevronRight, Sparkles, Menu, X, Cpu, CircleHelp, ExternalLink,
-  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap, ShieldCheck, FlaskConical,
+  ChevronRight, Sparkles, Menu, X, Cpu, CircleHelp, ExternalLink,
+  SlidersHorizontal, Route, Microscope, Search, Command, Activity, BookOpen, PlugZap,
 } from 'lucide-react';
 import clsx from 'clsx';
-import TechBackdrop from './TechBackdrop';
+
 import ThemeToggle from './ThemeToggle';
 import CommandPalette from './CommandPalette';
-import TraceDrawer from './TraceDrawer';
 
 const NAV = [
-  { href: '/', label: '总览驾驶舱', icon: LayoutDashboard, desc: '平台全景与核心指标' },
-  { href: '/majors', label: '热门专业目录', icon: BookOpen, desc: '62 个专业 · 来源可追溯', tag: 'NEW' },
-  { href: '/models', label: '模型接入配置', icon: PlugZap, desc: '网页直连大模型 API · 免重启', tag: 'NEW' },
-  { href: '/ocr', label: 'OCR 文档解析', icon: ScanSearch, desc: 'Xiaomi-OCR-0 · 图片转 RAG 语料', tag: 'NEW' },
-  { href: '/graph', label: '双侧三层图谱', icon: Network, desc: '交互式知识图谱浏览器' },
-  { href: '/diagnosis', label: '三维诊断工作台', icon: ScanSearch, desc: '宏观 / 中观 / 微观' },
-  { href: '/copilot', label: 'AI 诊断 Copilot', icon: Bot, desc: '多 Agent 流式对话' },
-  { href: '/simulate', label: '培养方案改革沙盘', icon: SlidersHorizontal, desc: 'What-if 决策模拟', tag: 'NEW' },
+  { href: '/workspace', label: '研究工作台', icon: LayoutDashboard, desc: '平台全景与核心指标' },
+  { href: '/majors', label: '专业目录', icon: BookOpen, desc: '883 种专业 · 62 个分析样本', tag: 'NEW' },
+  { href: '/graph', label: '知识图谱', icon: Network, desc: '交互式知识图谱浏览器' },
+  { href: '/diagnosis', label: '培养诊断', icon: ScanSearch, desc: '宏观 / 中观 / 微观' },
+  { href: '/simulate', label: '改革沙盘', icon: SlidersHorizontal, desc: 'What-if 决策模拟', tag: 'NEW' },
   { href: '/path', label: '岗位能力路径', icon: Route, desc: '个性化补强学习路线', tag: 'NEW' },
-  { href: '/research', label: 'Deep Research', icon: Microscope, desc: '多智能体深度研究', tag: 'NEW' },
-  { href: '/data', label: '数据与知识库', icon: Database, desc: '多模态接入与 RAG' },
   { href: '/report', label: '报告中心', icon: FileText, desc: '可追溯诊断报告' },
-  { href: '/health', label: '系统自检', icon: ShieldCheck, desc: '数据闭合 · 算法自洽 · 一键体检', tag: 'NEW' },
-  { href: '/eval', label: 'Agent 评测', icon: FlaskConical, desc: '28 条用例 · 零 token 可复跑', tag: 'NEW' },
+  { href: '/research', label: 'Deep Research', icon: Microscope, desc: '多智能体深度研究', tag: 'NEW' },
+  { href: '/copilot', label: 'AI 诊断 Copilot', icon: Bot, desc: '多 Agent 流式对话' },
+  { href: '/data', label: '数据与知识库', icon: Database, desc: '多模态接入与 RAG' },
+  { href: '/ocr', label: 'OCR 文档解析', icon: ScanSearch, desc: 'Xiaomi-OCR-0 · 图片转 RAG 语料', tag: 'NEW' },
+  { href: '/models', label: '模型接入配置', icon: PlugZap, desc: '网页直连大模型 API · 免重启', tag: 'NEW' },
 ];
 
 const TITLES: Record<string, { title: string; sub: string }> = {
-  '/': { title: '总览驾驶舱', sub: '高校人才培养 × 产业需求 · AI 驱动的精准匹配' },
-  '/majors': { title: '热门专业目录', sub: '教育部 2025 新增 · 麦可思绿牌 · 高考热度 · 布点增长，来源可追溯' },
+  '/workspace': { title: '研究工作台', sub: '课程材料与区域招聘条件' },
+  '/workspace/overview': {title:'平台总览',sub:'演示工具与运行状态'},
+  '/diagnosis/plan': {title:'培养方案审查',sub:'核对课程、比较版本与选择改革模块'},
+  '/majors/profile': { title: '专业画像', sub: '课程依据 · 候选能力 · 岗位条件' },
+  '/majors/library': { title: '公开数据检索', sub: '全国本科专业目录 · 本校课程 · 招聘条件 · 国际职业技能' },
+  '/majors': { title: '专业目录', sub: '全国本科专业与平台分析样本' },
   '/models': { title: '大模型接入配置', sub: '选择服务商 → 填写密钥 → 测试连通性 → 一键启用，配置即时生效' },
   '/ocr': { title: 'Xiaomi-OCR-0 文档解析', sub: '本地 0.8B 文档理解模型 · 图片 → 结构化文本 → 复核入库 RAG' },
   '/graph': { title: '双侧三层知识图谱', sub: '高校供给侧 ↔ 产业需求侧，宏观 / 中观 / 微观纵向贯通' },
   '/diagnosis': { title: '三维递进式诊断', sub: '专业同质化 → 培养目标偏差 → 知识点缺口' },
-  '/copilot': { title: 'AI 诊断 Copilot', sub: '多 Agent 编排 · RAG 证据 · Function Calling · 流式生成' },
-  '/simulate': { title: '培养方案改革沙盘', sub: '调整课程学时与产业模块，实时预演改革成效（What-if Simulation）' },
+  '/copilot': { title: 'AI 诊断 Copilot', sub: '专业对比、课程分析与引用核查' },
+  '/simulate': { title: '改革沙盘', sub: '比较课程方案与学时投入' },
   '/path': { title: '岗位能力路径规划', sub: '从目标岗位 JD 反推知识点补强路径与分学期学习计划' },
   '/research': { title: 'Deep Research 工作台', sub: '问题拆解 → 多路检索 → 交叉验证 → 带引用的研究简报' },
-  '/data': { title: '数据与知识库', sub: '多模态文档接入 · 端侧向量检索 · 质量看板' },
-  '/report': { title: '诊断报告中心', sub: '结构化结论 + 证据溯源 + 可导出交付' },
-  '/health': { title: '系统自检', sub: '数据引用闭合 · 算法确定性 · 运行时保护，可现场重跑' },
-  '/eval': { title: 'Agent 评测', sub: '28 条固定用例 · 实体召回 / 数值可溯源 / 安全召回 / 自检漏报' },
+  '/data': { title: '数据与知识库', sub: '资料入库、检索验证与数据治理' },
+  '/report': { title: '诊断报告中心', sub: '按专业与课程生成样本报告' },
 };
 
 interface Status {
@@ -70,9 +69,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
-  const meta = TITLES[pathname] || TITLES['/'];
+  const meta = TITLES[pathname] || TITLES['/workspace'];
 
   useEffect(() => {
+    if (pathname === '/' || pathname === '/login') return;
     const refresh = () => fetch('/api/status', { cache: 'no-store' }).then((r) => r.json()).then(setStatus).catch(() => null);
     void refresh();
     // 「模型接入」页保存 / 清除配置后触发，侧栏引擎状态即时更新
@@ -81,47 +81,46 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('puhe:status-refresh', refresh);
   }, [pathname]);
 
+  if (pathname === '/' || pathname === '/login') return <>{children}</>;
   return (
-    <div className="relative flex min-h-screen">
-      <TechBackdrop />
+    <div className="puhe-shell relative flex min-h-screen">
+
 
       {/* 侧边栏 */}
       <aside className={clsx(
-        'app-sidebar fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-ink-200/70 bg-surface/95 backdrop-blur-xl transition-transform lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex w-[214px] flex-col border-r border-ink-200/70 bg-surface/95 backdrop-blur-xl transition-transform lg:translate-x-0',
         open ? 'translate-x-0' : '-translate-x-full',
       )}>
         <div className="flex items-center gap-3 px-5 py-5">
-          <div className="relative grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-700 text-white shadow-float">
-            <div className="absolute inset-0 rounded-xl ring-1 ring-inset ring-white/25" />
-            <GraduationCap size={21} />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-[15px] font-bold tracking-tight text-ink-900">谱合产教 <span className="text-brand-600">AI</span></div>
-            <div className="mono-num truncate text-[10px] tracking-wide text-ink-400">Puhe EduGraph · AI Native</div>
-          </div>
+          <Link href="/" className="flex items-center gap-3 text-lg font-bold text-ink-900" aria-label="谱合产教门户">
+            <svg width="38" height="38" viewBox="0 0 40 40" fill="none" strokeWidth="5" aria-hidden>
+          <path d="M5 35V16a12 12 0 1 1 12 12" stroke="currentColor"/>
+          <path d="M14 35V19a10 10 0 1 1 10 10" stroke="var(--sea)"/>
+        </svg> 谱合产教
+          </Link>
           <button className="ml-auto text-ink-400 lg:hidden" onClick={() => setOpen(false)} aria-label="关闭菜单"><X size={18} /></button>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4">
           {NAV.map((item) => {
-            const active = pathname === item.href;
+            const active = pathname === item.href || pathname.startsWith(item.href+'/');
+            const group=({'/workspace':'专业研究','/diagnosis':'培养决策','/research':'研究工具','/data':'数据与设置'} as Record<string,string>)[item.href];
             const Icon = item.icon;
             return (
-              <Link key={item.href} href={item.href} className={clsx(
+              <div key={item.href}>
+              {group && <div className="rail-title">{group}</div>}
+              <Link aria-current={active?'page':undefined} title={item.desc} href={item.href} className={clsx(
                 'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all',
                 active ? 'bg-brand-600 text-white shadow-float' : 'text-ink-600 hover:bg-ink-100',
               )}>
-                {active && <span className="absolute -left-3 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-neon shadow-[0_0_12px_#22d3ee]" />}
                 <Icon size={17} className={active ? 'text-white' : 'text-ink-400 group-hover:text-brand-600'} />
                 <div className="min-w-0 flex-1">
                   <div className={clsx('flex items-center gap-1.5 text-[13px] font-medium', active ? 'text-white' : 'text-ink-800')}>
                     <span className="truncate">{item.label}</span>
-                    {item.tag && <span className={clsx('mono-num shrink-0 rounded px-1 py-[1px] text-[8px] font-bold', active ? 'bg-white/20 text-white' : 'bg-neon/15 text-brand-600')}>{item.tag}</span>}
                   </div>
-                  <div className={clsx('truncate text-[10.5px]', active ? 'text-white/70' : 'text-ink-400')}>{item.desc}</div>
                 </div>
                 {active && <ChevronRight size={14} className="text-white/70" />}
-              </Link>
+              </Link></div>
             );
           })}
         </nav>
@@ -146,11 +145,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {open && <div className="app-overlay fixed inset-0 z-30 bg-ink-900/40 lg:hidden" onClick={() => setOpen(false)} />}
+      {open && <div className="fixed inset-0 z-30 bg-ink-900/40 lg:hidden" onClick={() => setOpen(false)} />}
 
       {/* 主区 */}
-      <div className="app-main-offset relative z-10 flex min-w-0 flex-1 flex-col lg:pl-[248px]">
-        <header className="app-header sticky top-0 z-20 border-b border-ink-200/70 bg-surface/85 backdrop-blur-xl">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col lg:pl-[214px]">
+        <header className="sticky top-0 z-20 border-b border-ink-200/70 bg-surface/85 backdrop-blur-xl">
           <div className="flex h-[68px] items-center gap-3 px-4 sm:px-7">
             <button className="rounded-lg p-2 text-ink-500 hover:bg-ink-100 lg:hidden" onClick={() => setOpen(true)} aria-label="打开菜单"><Menu size={19} /></button>
             <div className="min-w-0 flex-1">
@@ -181,7 +180,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-7 sm:py-7">{children}</main>
 
-        <footer className="app-footer border-t border-ink-200/70 bg-surface/70 px-7 py-4 text-[11px] text-ink-400 backdrop-blur-md">
+        <footer className="border-t border-ink-200/70 bg-surface/70 px-7 py-4 text-[11px] text-ink-400 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2"><Activity size={12} className="text-brand-600" /> 谱合产教 · 基于多层知识图谱的高校人才培养与产业需求精准分析平台（AI Native Web 版）</span>
             <span className="flex items-center gap-3">
@@ -193,7 +192,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <CommandPalette open={palette} onOpenChange={setPalette} />
-      <TraceDrawer />
 
       {help && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-ink-900/60 p-4 backdrop-blur-sm" onClick={() => setHelp(false)}>

@@ -35,6 +35,7 @@ RUN chown -R node:node /app
 # standalone 已自带精简 node_modules；额外整包复制是为了保证
 # unpdf / mammoth 等仅在 API Route 动态 import 的文档解析依赖在运行时一定可解析。
 COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/scripts ./scripts

@@ -5,7 +5,7 @@ import {
   Bot, User, Send, Sparkles, Mic, MicOff, Volume2, Square, ShieldCheck,
   Wrench, BookOpen, ArrowRight, RotateCcw, Cpu, Network, FileText,
 } from 'lucide-react';
-import { Card, SectionHeader, Badge, MarkdownLite, Empty } from '@/components/ui';
+import { Card, SectionHeader, Badge, MarkdownLite } from '@/components/ui';
 import { AGENT_ROLES } from '@/lib/ai/prompts';
 import type { StreamEvent, AgentCard } from '@/lib/types';
 
@@ -51,7 +51,7 @@ function CardView({ card }: { card: AgentCard }) {
   return (
     <div className="mt-2 overflow-hidden rounded-xl border border-brand-100">
       <div className="flex items-center gap-1.5 bg-brand-50 px-3 py-2 text-[11.5px] font-semibold text-brand-700">
-        <Sparkles size={13} /> 生成式 UI 卡片 · {card.title}
+        <Sparkles size={13} /> {card.title}
       </div>
       <div className="max-h-52 overflow-y-auto p-3">
         {rows.length ? (
@@ -86,9 +86,10 @@ export default function CopilotPage() {
   const recognitionRef = useRef<{ stop: () => void; start: () => void } | null>(null);
 
   useEffect(() => {
-    fetch('/api/status').then((r) => r.json()).then((s) => setMode(s.mode)).catch(() => null);
+    fetch('/api/status').then((r) => r.json()).then((s) => setMode(s.mode)).catch(() => setWarn('暂时无法读取引擎状态'));
   }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages]);
+  useEffect(() => { const history=endRef.current?.parentElement;
+    if(history&&messages.length)history.scrollTop=history.scrollHeight; }, [messages]);
 
   const send = async (text: string) => {
     const q = text.trim();
@@ -170,37 +171,19 @@ export default function CopilotPage() {
   const lastTurn = [...messages].reverse().find((m) => m.role === 'assistant') as (Turn & { id: string }) | undefined;
 
   return (
-    <div className="mx-auto grid max-w-[1400px] gap-4 xl:grid-cols-[1fr_320px]">
+    <div className="lab-chat">
       {/* 对话区 */}
-      <Card pad={false} className="flex min-h-[640px] flex-col overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-ink-100 px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white"><Bot size={18} /></div>
-            <div><div className="text-[13.5px] font-semibold text-ink-900">谱合产教 · 诊断 Copilot</div>
-              <div className="text-[10.5px] text-ink-400">多 Agent 编排 · RAG 证据约束 · Function Calling · 流式生成</div></div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge tone={mode === 'llm' ? 'green' : 'amber'}><Cpu size={11} />{mode === 'llm' ? '大模型 Agent' : '本地确定性引擎'}</Badge>
-            <button className="btn-ghost !px-2.5 !py-1.5 !text-xs" onClick={() => { setMessages([]); setWarn(''); }}><RotateCcw size={13} /> 清空</button>
-          </div>
+      <Card pad={false} className="lab-conversation">
+        <div className="lab-chatbar">
+          <span><Cpu size={15}/> {mode==='llm'?'大模型模式':mode==='local'?'本地分析模式':'正在确认模式'}</span>
+          <button disabled={busy||!messages.length} onClick={()=>{setMessages([]);setWarn('');}}><RotateCcw size={14}/> 清空</button>
         </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto bg-ink-50/30 p-5">
+        <div className="lab-history space-y-4">
           {messages.length === 0 && (
-            <div className="mx-auto max-w-lg pt-6 text-center">
-              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600"><Sparkles size={26} /></div>
-              <h3 className="mt-4 text-[16px] font-semibold text-ink-900">你好，我是产教融合诊断智能体</h3>
-              <p className="mt-2 text-[12px] leading-relaxed text-ink-500">
-                我可以检索培养方案与招聘 JD、构建双侧三层图谱、运行三维诊断算法，并给出带证据溯源的课程改革指令。
-                所有数值均来自确定性计算，不会凭空生成。
-              </p>
-              <div className="mt-5 grid gap-2 text-left">
-                {QUICK_PROMPTS.map((q) => (
-                  <button key={q} onClick={() => void send(q)} className="group flex items-center gap-2 rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-[12px] text-ink-600 transition-all hover:border-brand-300 hover:text-brand-700 hover:shadow-sm">
-                    <Sparkles size={13} className="shrink-0 text-brand-400" />{q}<ArrowRight size={13} className="ml-auto shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
-                  </button>
-                ))}
-              </div>
+            <div className="lab-intro">
+              <h2>想分析哪个专业或课程？</h2>
+              <p>从样本问题开始，或输入专业、课程和目标岗位。回答生成后可查看引用依据。</p>
+              {QUICK_PROMPTS.map(q=><button key={q} onClick={()=>void send(q)}>{q}<ArrowRight size={15}/></button>)}
             </div>
           )}
 
@@ -211,7 +194,7 @@ export default function CopilotPage() {
             </div>
           ) : (
             <div key={m.id} className="flex gap-2.5">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white"><Bot size={16} /></div>
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded bg-surface-2 text-ink-700"><Bot size={16} /></div>
               <div className="min-w-0 max-w-[86%] flex-1">
                 {(m as Turn).steps.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-1.5">
@@ -242,24 +225,24 @@ export default function CopilotPage() {
           <div ref={endRef} />
         </div>
 
-        <div className="border-t border-ink-100 bg-white p-4">
+        <div className="lab-compose">
           {warn && <div className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-700">{warn}</div>}
-          <div className="flex flex-wrap gap-1.5 pb-2.5">
+          {messages.length>0&&<details><summary>快捷提问</summary><div className="flex flex-wrap gap-1.5 pb-2.5">
             {QUICK_PROMPTS.slice(0, 3).map((q) => (
               <button key={q} onClick={() => void send(q)} disabled={busy} className="chip border-ink-200 bg-ink-50 text-[10.5px] text-ink-500 hover:border-brand-300 hover:text-brand-700 disabled:opacity-40">{q}</button>
             ))}
-          </div>
+          </div></details>}
           <div className="flex items-end gap-2">
-            <textarea
+            <textarea aria-label="诊断问题"
               className="input min-h-[62px] flex-1 resize-none !text-[12.5px]"
-              placeholder="例如：计算机科学与技术和软件工程的同质化风险有多高？《数据结构》哪些知识点该精简？"
+              placeholder="输入专业、课程或岗位问题…"
               value={input} onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
+              onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
             />
             <button onClick={toggleVoice} className={`btn-ghost !h-[42px] !w-[42px] !px-0 ${listening ? '!border-rose-300 !text-rose-600' : ''}`} title="语音输入">
               {listening ? <MicOff size={17} /> : <Mic size={17} />}
             </button>
-            <button onClick={() => void send(input)} disabled={busy || !input.trim()} className="btn-primary !h-[42px] !px-4">
+            <button aria-label="发送问题" onClick={() => void send(input)} disabled={busy || !input.trim()} className="btn-primary !h-[42px] !px-4">
               {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Send size={16} />}
             </button>
           </div>
@@ -271,17 +254,17 @@ export default function CopilotPage() {
       </Card>
 
       {/* Agent 工作流面板 */}
-      <div className="space-y-4">
+      <div className="lab-trace">
         <Card>
-          <SectionHeader title="多 Agent 工作流" sub="五智能体分工，每一步可观测" icon={<Network size={15} />} />
+          <SectionHeader title="分析流程" icon={<Network size={15} />} />
           <div className="space-y-2">
             {AGENT_ROLES.map((r, i) => {
               const active = lastTurn?.steps.some((s) => s.agent === r.name);
               return (
-                <div key={r.key} className={`flex items-center gap-2.5 rounded-xl border p-2.5 transition-colors ${active ? 'border-brand-200 bg-brand-50/60' : 'border-ink-100 bg-white'}`}>
-                  <span className="text-[16px]">{r.icon}</span>
-                  <div className="min-w-0 flex-1"><div className="text-[11.5px] font-semibold text-ink-800">{r.name}</div><div className="truncate text-[10px] text-ink-400">{r.desc}</div></div>
-                  <span className={`font-mono text-[10px] ${active ? 'text-brand-600' : 'text-ink-300'}`}>0{i + 1}</span>
+                <div key={r.key} className="lab-step" data-active={!!active}>
+                  <span>{String(i+1).padStart(2,'0')}</span>
+                  <div><b>{r.name}</b><p>{r.desc}</p></div>
+                  {active&&<small>已调用</small>}
                 </div>
               );
             })}
@@ -289,7 +272,7 @@ export default function CopilotPage() {
         </Card>
 
         <Card>
-          <SectionHeader title="本轮执行轨迹" sub="Function Calling 实时调用记录" icon={<Wrench size={15} />} extra={lastTurn && <Badge tone="blue">{lastTurn.tools.length} 次</Badge>} />
+          <SectionHeader title="本轮记录" sub="按实际调用顺序展示" icon={<Wrench size={15} />} extra={lastTurn && <Badge tone="blue">{lastTurn.tools.length} 次</Badge>} />
           {lastTurn?.steps.length || lastTurn?.tools.length ? (
             <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1">
               {lastTurn.steps.map((s, i) => (
@@ -306,11 +289,11 @@ export default function CopilotPage() {
                 </div>
               ))}
             </div>
-          ) : <Empty text="发起一次提问即可看到完整执行轨迹" />}
+          ) : <p className="text-xs text-ink-500">提问后在此查看分析步骤。</p>}
         </Card>
 
         <Card>
-          <SectionHeader title="证据溯源（RAG）" sub="回答必须引用这些片段" icon={<BookOpen size={15} />} />
+          <SectionHeader title="引用依据" sub="本轮检索到的相关片段" icon={<BookOpen size={15} />} />
           {lastTurn?.citations.length ? (
             <div className="max-h-[240px] space-y-2 overflow-y-auto pr-1">
               {lastTurn.citations.map((c, i) => (
@@ -321,7 +304,7 @@ export default function CopilotPage() {
                 </div>
               ))}
             </div>
-          ) : <Empty text="暂无检索证据" />}
+          ) : <p className="text-xs text-ink-500">当前没有引用记录。</p>}
         </Card>
 
         <Card>

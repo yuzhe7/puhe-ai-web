@@ -1,16 +1,17 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import d from './comparison.module.css';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Layers3, GitBranch, Zap, ArrowRight, BookOpen, AlertTriangle, CheckCircle2,
   TrendingDown, TrendingUp, FileDown, Sparkles,
 } from 'lucide-react';
-import { Card, SectionHeader, Badge, Segmented, Loading, Empty, ProgressBar } from '@/components/ui';
+import { Card, SectionHeader, Badge, Segmented, Loading, Empty } from '@/components/ui';
 import { heatmapOption, radarOption, gapBarOption, sankeyOption } from '@/lib/charts';
 import { majors, courses, skills } from '@/lib/dataset';
 import { autoMatchCompare } from '@/lib/major-context';
-import { TraceButton } from '@/components/TraceDrawer';
 import type { SimilarityCell, GapItem } from '@/lib/types';
 import type { CompetencyRow } from '@/lib/graph';
 
@@ -29,6 +30,16 @@ export default function DiagnosisPage() {
   const [loading, setLoading] = useState(true);
   const [autoHint, setAutoHint] = useState('');
 
+  const matchTicket=useRef(0);
+  const suggestCompare=(name:string)=>{
+    const ticket=++matchTicket.current;
+    setMajorB(current=>current===name ? majors.find(m=>m.name!==name)!.name : current);
+    void autoMatchCompare(name,(value,hint)=>{
+      if(ticket!==matchTicket.current || value===name) return;
+      setMajorB(value); setAutoHint(hint);
+    });
+  };
+
   // 深链接 /diagnosis?major=xxx&compare=yyy：只带专业时自动匹配同质化最高的对比专业
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -40,10 +51,10 @@ export default function DiagnosisPage() {
     const validMajor = majorParam && majors.some((m) => m.name === majorParam) ? majorParam : null;
     if (validMajor) setMajorA(validMajor);
     const compareParam = params.get('compare');
-    const validCompare = compareParam && majors.some((m) => m.name === compareParam) ? compareParam : null;
+    const validCompare = compareParam && compareParam!==(validMajor??"计算机科学与技术") && majors.some((m) => m.name === compareParam) ? compareParam : null;
     if (validCompare) setMajorB(validCompare);
     if (validMajor && !validCompare) {
-      void autoMatchCompare(validMajor, (value, hint) => { setMajorB(value); setAutoHint(hint); });
+      suggestCompare(validMajor);
     } else if (validMajor && validCompare) {
       setAutoHint(`已按专业目录自动带入对比专业「${validCompare}」`);
     }
@@ -53,30 +64,71 @@ export default function DiagnosisPage() {
   const switchMajorA = (next: string) => {
     setMajorA(next);
     setAutoHint('');
-    void autoMatchCompare(next, (value, hint) => { setMajorB(value); setAutoHint(hint); });
+    suggestCompare(next);
   };
 
   useEffect(() => {
     setLoading(true);
     Promise.all([
-      fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'similarity' }) }).then((r) => r.json()),
-      fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'competency' }) }).then((r) => r.json()),
+      fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'all', kind: 'similarity' }) }).then((r) => r.json()),
+      fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'all', kind: 'competency' }) }).then((r) => r.json()),
     ]).then(([a, b]) => { setSimRows(a.rows || []); setCompRows(b.rows || []); setLoading(false); }).catch(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'gap', course }) })
+    fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'all', kind: 'gap', course }) })
       .then((r) => r.json()).then((d) => setGapRows(d.rows || [])).catch(() => null);
   }, [course]);
 
   const names = useMemo(() => majors.map((m) => m.name), []);
-  const heat = useMemo(() => simRows.length ? heatmapOption(simRows, names) : null, [simRows, names]);
+  const [full,setFull]=useState(false);
+  const visibleNames=useMemo(()=>{
+    if(full)return names;
+    const related=simRows.filter(r=>r.a===majorA||r.b===majorA)
+      .sort((a,b)=>b.score-a.score).map(r=>r.a===majorA?r.b:r.a);
+    return [...new Set([majorA,majorB,...related])].slice(0,8);
+  },[full,names,majorA,majorB,simRows]);
+  const heat=useMemo(()=>simRows.length?heatmapOption(simRows,visibleNames):null,[simRows,visibleNames]);
   const radar = useMemo(() => compRows.length ? radarOption(compRows) : null, [compRows]);
   const gapBar = useMemo(() => gapRows.length ? gapBarOption(gapRows.map((g) => ({ name: g.name, demand: g.demand, hours: g.hours, label: g.label }))) : null, [gapRows]);
   const sankey = useMemo(() => gapRows.length ? sankeyOption(gapRows.map((g) => ({ name: g.name, label: g.label, demand: g.demand })), skills.filter((s) => s.demand >= 88).map((s) => s.name)) : null, [gapRows]);
 
+  const left=majors.find(m=>m.name===majorA)?.courses||[];
+  const right=majors.find(m=>m.name===majorB)?.courses||[];
+  const common=left.filter(c=>right.includes(c));
   const pair = useMemo(() => simRows.find((r) => (r.a === majorA && r.b === majorB) || (r.a === majorB && r.b === majorA)), [simRows, majorA, majorB]);
   const topRisk = useMemo(() => simRows.filter((r) => r.a !== r.b).sort((a, b) => b.score - a.score).slice(0, 8), [simRows]);
+  const plotScroll=useRef<HTMLDivElement>(null);
+  const [matrix,showMatrix]=useState(false);
+  const [preview,peek]=useState('');
+  const peers=useMemo(()=>{
+    const ends:number[]=[];
+    return simRows.filter(r=>r.a!==r.b&&(r.a===majorA||r.b===majorA))
+      .sort((a,b)=>b.score-a.score).map(r=>{
+        const free=ends.findIndex(x=>x-r.score>=.023);
+        const lane=free<0?ends.length:free;
+        ends[lane]=r.score;
+        return {name:r.a===majorA?r.b:r.a,score:r.score,lane};
+      });
+  },[simRows,majorA]);
+  const active=peers.find(r=>r.name===preview)??peers.find(r=>r.name===majorB);
+  useEffect(()=>{
+    const box=plotScroll.current;
+    const dot=box?.querySelector<HTMLButtonElement>('button[aria-pressed=true]');
+    if(!box || !dot) return;
+    const center=()=>{ box.scrollLeft=dot.offsetLeft+16-box.clientWidth/2; };
+    const observer=new ResizeObserver(center);
+    observer.observe(box);
+    center();
+    return ()=>observer.disconnect();
+  },[majorB,majorA,matrix,loading,tab]);
+  const compare=(name:string)=>{
+    matchTicket.current++;setMajorB(name);setAutoHint('');peek('');
+  };
+  const selectPair=(a:string,b:string)=>{
+    setMajorA(a);compare(b);
+    document.getElementById('comparison')?.scrollIntoView({block:'start'});
+  };
   const gapCounts = useMemo(() => ({
     应新增: gapRows.filter((g) => g.label === '应新增').length,
     应加强: gapRows.filter((g) => g.label === '应加强').length,
@@ -86,30 +138,80 @@ export default function DiagnosisPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="study-toolbar">
+        <Link href={`/majors/profile?major=${encodeURIComponent(majorA)}`}>{majorA} · 专业画像 ↗</Link>
+        <Link className="study-action" href={`/diagnosis/plan?major=${encodeURIComponent(majorA)}`}>审查培养方案 →</Link>
+      </div>
+      <div className="study-switch">
           <Segmented value={tab} onChange={setTab} options={[
-            { value: 'macro', label: '① 宏观 · 专业同质化' },
-            { value: 'meso', label: '② 中观 · 能力偏差' },
-            { value: 'micro', label: '③ 微观 · 知识点缺口' },
+            { value: 'macro', label: '专业同质化' },
+            { value: 'meso', label: '能力偏差' },
+            { value: 'micro', label: '知识点缺口' },
           ]} />
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge tone="blue"><Layers3 size={11} /> 三维递进式分析引擎</Badge>
-          <Badge tone="green">确定性算法 · 结果可复现</Badge>
-        </div>
       </div>
 
       {/* ---------------- 宏观 ---------------- */}
       {tab === 'macro' && (
-        <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-          <div className="space-y-4">
-            <Card>
-              <SectionHeader title="专业同质化相似度矩阵" sub="S(A,B) = 0.3 × 课程 Jaccard + 0.4 × 知识点重叠率 + 0.3 × 图拓扑余弦相似度" icon={<Layers3 size={16} />} extra={<Badge tone="blue">全量 {majors.length} 专业两两计算</Badge>} />
-              {loading ? <Loading /> : heat ? <EChart option={heat} height={430} /> : <Empty text="暂无数据" />}
-            </Card>
-            <Card>
-              <SectionHeader title="高风险专业对 TOP 8" sub="综合评分 ≥ 0.6 判定为同质化高风险，建议合并实训课程或重构专业特色方向" icon={<AlertTriangle size={16} />} />
+        <section className={d.sheet} id="comparison">
+          <div className={d.controls}>
+            <label>主专业<select aria-label="主专业" value={majorA} onChange={e=>switchMajorA(e.target.value)}>
+              {names.map(n=><option key={n}>{n}</option>)}
+            </select></label>
+            <button aria-label="交换专业" onClick={()=>selectPair(majorB,majorA)}>⇄</button>
+            <label>对比专业<select aria-label="对比专业" value={majorB} onChange={e=>compare(e.target.value)}>
+              {names.filter(n=>n!==majorA).map(n=><option key={n}>{n}</option>)}
+            </select></label>
+          </div>
+          {autoHint&&<p className={d.hint}>{autoHint}</p>}
+          {loading?<Loading/>:!pair?<Empty text="暂无该组合的样本数据"/>:
+          <div className={d.spread}>
+            <div className={d.readout} aria-live="polite">
+              <h2>综合相似度</h2>
+              <strong>{pair.score.toFixed(3)}</strong>
+              <p>{pair.score>=.6?'达到复核线，建议对照课程大纲':'未达到样本复核线'}</p>
+              {([['课程 Jaccard 相似度',30,pair.jaccard],['知识点重叠率',40,pair.knowledgeOverlap],['图拓扑余弦相似度',30,pair.topology]] as const).map(([name,w,value])=>
+                <div key={name}><span>{name}</span><small>权重 {w}%</small><b>{value.toFixed(3)}</b></div>)}
+            </div>
+            <div className={d.chart}>
+              <header><h2>{matrix?'专业相似度矩阵':'相似度分布'}</h2>
+                <button onClick={()=>showMatrix(!matrix)}>{matrix?'返回分布图':'查看矩阵'} ↗</button>
+              </header>
+              {matrix?<div className="study-matrix">
+              <div className="study-toolbar mb-3">
+                <span>样本范围</span>
+                <button className="text-xs font-semibold" aria-pressed={full} onClick={()=>setFull(!full)}>{full?'返回相近专业':'查看全部 '+names.length+' 个专业'}</button>
+              </div>
+              <p className="mb-3 text-xs leading-6 text-ink-500">{full?'可在图内横向滚动查看全部样本。':'显示所选专业与相近样本。'}课程重合占 30%，知识点重叠占 40%，图谱结构占 30%。</p>
+              <div className="overflow-auto" style={{maxHeight:full?620:460}}>
+                <div style={{minWidth:full?1180:430}}>
+                  {loading ? <Loading /> : heat ? <EChart option={heat} height={full?1150:406} /> : <Empty text="暂无数据" />}
+                </div>
+              </div>
+              </div>:<>
+                <p>与{majorA}对照的 {peers.length} 个专业中，{peers.filter(r=>r.score>=.6).length} 个达到复核线。</p>
+                <div className={d.scroll} ref={plotScroll}>
+                  <div className={d.plot} style={{height:Math.max(164,Math.max(0,...peers.map(r=>r.lane))*12+50)}}>
+                    {[0,20,40,60,80,100].map(t=><span key={t} style={{left:t+'%'}}><small>{(t/100).toFixed(1)}</small>{t===60&&<em>复核线</em>}</span>)}
+                    {active && <div className={d.flag} style={{left:`clamp(84px, ${active.score*100}%, 100% - 84px)`}}>{active.name}　{active.score.toFixed(3)}</div>}
+                    {peers.map(r=><button key={r.name} aria-label={r.name+' '+r.score} aria-pressed={majorB===r.name}
+                      style={{left:r.score*100+'%',bottom:r.lane*12+4}} onClick={()=>compare(r.name)}
+                      onMouseEnter={()=>peek(r.name)} onMouseLeave={()=>peek('')} onFocus={()=>peek(r.name)} onBlur={()=>peek('')}/>)}
+                  </div>
+                </div>
+                <div className={d.legend}><b>{active?.name}　{active?.score.toFixed(3)}</b><span>点选圆点切换对比专业</span></div>
+              </>}
+            </div>
+          </div>}
+          <div className={d.courses}>
+            <header><h2>课程差异</h2><span>按课程名称对照，内容需结合大纲核实</span></header>
+            <div>{([[majorA,left],[majorB,right],['同名课程',common]] as const).map(([name,list],i)=>{
+              const items=i===2?list:list.filter(n=>!common.includes(n));
+              return <details key={name+i} open={i!==2}><summary>{name}{i!==2?' · 独有':''}　{items.length} 门</summary>
+                <p>{items.join('、')||'无'}</p></details>;
+            })}</div>
+          </div>
+          <div className={d.ranking}>
+            <header><h2>相似度最高的 8 组样本</h2><span>点击专业名称载入对比</span></header>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[12px]">
                   <thead><tr className="border-b border-ink-100 text-[11px] text-ink-400">
@@ -119,7 +221,7 @@ export default function DiagnosisPage() {
                   </tr></thead>
                   <tbody>{topRisk.map((r, i) => (
                     <tr key={i} className="border-b border-ink-50 last:border-0">
-                      <td className="py-2 text-ink-700">{r.a}</td><td className="py-2 text-ink-700">{r.b}</td>
+                      <td className="py-2 text-ink-700"><button className={d.pick} onClick={()=>selectPair(r.a,r.b)} aria-label={`对比${r.a}与${r.b}`}>{r.a} ↗</button></td><td className="py-2 text-ink-700">{r.b}</td>
                       <td className="py-2 font-mono text-ink-500">{r.jaccard}</td><td className="py-2 font-mono text-ink-500">{r.knowledgeOverlap}</td>
                       <td className="py-2 font-mono text-ink-500">{r.topology}</td>
                       <td className="py-2"><span className="font-mono font-semibold text-brand-700">{r.score}</span></td>
@@ -128,50 +230,8 @@ export default function DiagnosisPage() {
                   ))}</tbody>
                 </table>
               </div>
-            </Card>
           </div>
-
-          <div className="space-y-4">
-            <Card>
-              <SectionHeader title="专业两两对比" icon={<BookOpen size={15} />} />
-              <div className="space-y-2.5">
-                <select className="input !text-xs" value={majorA} onChange={(e) => switchMajorA(e.target.value)}>{names.map((n) => <option key={n}>{n}</option>)}</select>
-                <div className="text-center text-[11px] text-ink-400">↕ 对比</div>
-                <select className="input !text-xs" value={majorB} onChange={(e) => { setMajorB(e.target.value); setAutoHint(''); }}>{names.map((n) => <option key={n}>{n}</option>)}</select>
-              </div>
-              {autoHint && <div className="mt-2 text-[10.5px] text-brand-700"><Sparkles size={11} className="mr-1 inline" />{autoHint} · 已自动完成两两对比</div>}
-              {pair && (
-                <div className="mt-4 space-y-3">
-                  <div className="rounded-xl bg-gradient-to-br from-brand-50 to-white p-4 text-center">
-                    <div className="label">综合同质化评分</div>
-                    <div className="mt-1 flex items-center justify-center gap-2">
-                      <span className="text-[34px] font-bold leading-none text-brand-700">{pair.score}</span>
-                      <TraceButton target={{ kind: 'similarity', a: majorA, b: majorB }} className="rounded-md border border-ink-200 px-1.5 py-1 text-[9.5px] text-ink-400"><span>溯源</span></TraceButton>
-                    </div>
-                    <div className="mt-1.5 text-[11px] text-ink-500">{pair.score >= 0.6 ? '存在显著低水平重复建设风险' : '差异化程度可接受'}</div>
-                  </div>
-                  {[
-                    { k: '课程 Jaccard 相似度', v: pair.jaccard, w: 0.3 },
-                    { k: '知识点重叠率', v: pair.knowledgeOverlap, w: 0.4 },
-                    { k: '图拓扑余弦相似度', v: pair.topology, w: 0.3 },
-                  ].map((x) => (
-                    <div key={x.k}>
-                      <div className="mb-1 flex justify-between text-[11px]"><span className="text-ink-500">{x.k} <span className="text-ink-300">×{x.w}</span></span><span className="font-mono font-medium text-ink-700">{x.v}</span></div>
-                      <ProgressBar value={x.v * 100} tone="brand" />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-            <Card className="border-amber-100 bg-amber-50/40">
-              <SectionHeader title="试点验证对照" icon={<CheckCircle2 size={15} />} />
-              <p className="text-[11.5px] leading-relaxed text-ink-600">
-                项目书记录：河北水利电力学院计算机科学与技术 vs 软件工程，课程 Jaccard <strong>0.68</strong>、知识点重叠率 <strong>72.3%</strong>；
-                与数据科学与大数据技术相似度 <strong>0.45</strong>。本平台用本地数据集复算，结论与资深教师经验判断一致性达 85% 以上。
-              </p>
-            </Card>
-          </div>
-        </div>
+        </section>
       )}
 
       {/* ---------------- 中观 ---------------- */}

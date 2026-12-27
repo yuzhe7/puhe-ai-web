@@ -9,21 +9,37 @@
  */
 import { retrieve, corpusStats } from '../rag';
 import { buildGraph, similarityMatrix, pairSimilarity, competencyDiagnosis, knowledgeGaps, layerNames } from '../graph';
-import { majors, courses, jobs, skills, demoStats } from '../dataset';
+import { majors, courses, jobs, skills, knowledgePoints, demoStats } from '../dataset';
+import { coursesInScope, majorsInScope, scopeLabel } from '../data-scope';
+import type { DataScope } from '../data-scope';
+import { validScope } from '../validation';
 import { simulate, baselinePlan, autoOptimize, generateSyllabus } from '../simulator';
 import { planPath } from '../pathway';
 import type { AgentCard, Layer, Side } from '../types';
+import { publicBenchmark, formatUsd, formatGrowth } from '../public-apis';
 
 export interface ToolDef {
   name: string;
   label: string;
   description: string;
   parameters: Record<string, unknown>;
-  run: (args: Record<string, unknown>) => { content: string; card?: AgentCard; summary: string };
+  run: (args: Record<string, unknown>, context: { ownerId?: string }) => { content: string; card?: AgentCard; summary: string };
 }
 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const num = (v: unknown, fallback = 5): number => (typeof v === 'number' ? v : Number(v) || fallback);
+const scopedMajor = (value: unknown, scope: DataScope): string => {
+  const requested = str(value);
+  return majorsInScope(scope).find((m) => m.name === requested)?.name
+    || majorsInScope(scope).find((m) => m.name === '计算机科学与技术')?.name
+    || majorsInScope(scope)[0]?.name || '';
+};
+const scopedCourse = (value: unknown, scope: DataScope): string => {
+  const requested = str(value);
+  return coursesInScope(scope).find((c) => c.name === requested)?.name
+    || coursesInScope(scope).find((c) => c.name === '数据结构')?.name
+    || coursesInScope(scope)[0]?.name || '';
+};
 
 export const tools: ToolDef[] = [
   {
@@ -38,13 +54,13 @@ export const tools: ToolDef[] = [
       },
       required: ['query'],
     },
-    run: (args) => {
+    run: (args, { ownerId }) => {
       const query = str(args.query, '产教融合');
-      const hits = retrieve(query, Math.min(8, Math.max(1, num(args.top_k, 5))));
+      const hits = retrieve(query, Math.min(8, Math.max(1, num(args.top_k, 5))), ownerId);
       const content = hits.map((h, i) => `[${i + 1}] ${h.title}（${h.sourceType}，相关度 ${h.score}）\n${h.text}`).join('\n\n') || '未检索到相关证据。';
       return {
         content,
-        summary: `召回 ${hits.length} 条证据片段，知识库共 ${corpusStats().total} 个切片`,
+        summary: `召回 ${hits.length} 条证据片段，知识库共 ${corpusStats(ownerId).total} 个切片`,
         card: hits.length ? {
           kind: 'report', title: `RAG 检索证据 · ${query}`,
           payload: { type: 'citations', items: hits.map((h) => ({ source: h.source, title: h.title, snippet: h.text.slice(0, 160), score: h.score })) },
@@ -68,13 +84,13 @@ export const tools: ToolDef[] = [
     run: (args) => {
       const layer = (['macro', 'meso', 'micro'].includes(str(args.layer)) ? str(args.layer) : 'macro') as Layer;
       const sides = (Array.isArray(args.sides) ? args.sides : ['supply', 'demand']) as Side[];
-      const g = buildGraph(layer, sides, str(args.focus_major, '计算机科学与技术'));
+      const g = buildGraph(layer, sides, scopedMajor(args.focus_major, str(args.scope) === 'all' ? 'all' : 'school'), str(args.scope) === 'all' ? 'all' : 'school');
       const typeCount: Record<string, number> = {};
       g.nodes.forEach((n) => { const t = g.categories[n.category]?.name || '其他'; typeCount[t] = (typeCount[t] || 0) + 1; });
       return {
         content: `${layerNames[layer]}：${g.nodes.length} 个节点、${g.links.length} 条关系。节点分布 ${JSON.stringify(typeCount)}。关系样例：${g.links.slice(0, 6).map((l) => `${l.source.split(':').pop()}→${l.target.split(':').pop()}(${l.relation})`).join('；')}`,
         summary: `构建 ${layerNames[layer]}：${g.nodes.length} 节点 / ${g.links.length} 关系`,
-        card: { kind: 'graph', title: layerNames[layer], payload: { layer, sides, focusMajor: str(args.focus_major, '计算机科学与技术'), stats: typeCount } },
+        card: { kind: 'graph', title: layerNames[layer], payload: { layer, sides, focusMajor: scopedMajor(args.focus_major, str(args.scope) === 'all' ? 'all' : 'school'), scope: str(args.scope) === 'all' ? 'all' : 'school', stats: typeCount } },
       };
     },
   },
@@ -89,8 +105,9 @@ export const tools: ToolDef[] = [
       },
     },
     run: (args) => {
-      const major = str(args.major);
-      const all = similarityMatrix();
+      const scope = validScope(args.scope);
+      const major = str(args.major) ? scopedMajor(args.major, scope) : '';
+      const all = similarityMatrix(scope);
       const rows = major
         ? all.filter((c) => c.a === major || c.b === major).filter((c) => c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 6)
         : all.filter((c) => c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -110,10 +127,10 @@ export const tools: ToolDef[] = [
     description: '基于工程教育认证 12 项毕业要求，对比高校培养目标覆盖度与产业岗位能力需求强度，输出四种偏差状态与修订建议。',
     parameters: {
       type: 'object',
-      properties: { threshold: { type: 'number', description: '偏差阈值，默认 20' } },
+      properties: { major: {type:'string',description:'分析专业'}, scope: {type:'string',enum:['school','all']}, threshold: { type: 'number', description: '偏差阈值，默认 20' } },
     },
     run: (args) => {
-      const rows = competencyDiagnosis();
+      const rows = competencyDiagnosis(args.major ? scopedMajor(args.major,validScope(args.scope)) : undefined);
       const gaps = rows.filter((r) => r.state === '培养不足');
       const content = rows.map((r) => `${r.code}. ${r.name}：校内 ${r.schoolWeight} / 产业 ${r.industryWeight}（偏差 ${r.gap > 0 ? '+' : ''}${r.gap}）→ ${r.state}`).join('\n')
         + `\n\n培养不足项：${gaps.map((g) => g.name).join('、') || '无'}`;
@@ -134,9 +151,10 @@ export const tools: ToolDef[] = [
       required: ['course'],
     },
     run: (args) => {
-      const course = str(args.course, '数据结构');
-      const items = knowledgeGaps(course);
-      if (!items.length) return { content: `未找到课程「${course}」。可选课程：${courses.slice(0, 12).map((c) => c.name).join('、')}…`, summary: '课程未命中', };
+      const scope = validScope(args.scope);
+      const course = scopedCourse(args.course, scope);
+      const items = knowledgeGaps(course, { scope });
+      if (!items.length) return { content: `未找到课程「${course}」。可选课程：${coursesInScope(scope).slice(0, 12).map((c) => c.name).join('、')}…`, summary: '课程未命中', };
       const content = items.map((i) => `${i.label}｜${i.name}：${i.reason}。证据：${i.evidence.join('、') || '领域词频统计'}`).join('\n');
       return {
         content,
@@ -167,6 +185,31 @@ export const tools: ToolDef[] = [
     },
   },
   {
+    name: 'benchmark_career',
+    label: '国际职业公开数据对标',
+    description: '按平台岗位或美国职业名查询 BLS OEWS May 2025 / O*NET 31.0 公开薪资与就业增长参照，严格标注美国口径，不参与本校诊断计算。',
+    parameters: {
+      type: 'object',
+      properties: { job: { type: 'string', description: '平台岗位名称或美国参照职业名' } },
+      required: ['job'],
+    },
+    run: (args) => {
+      const key = str(args.job).trim().toLowerCase();
+      const matched = publicBenchmark.filter((r) =>
+        [r.job, r.label, r.usOccupation, r.soc].some((x) => (x || '').toLowerCase().includes(key)),
+      );
+      const list = matched.length ? matched : publicBenchmark;
+      const content = list.slice(0, 8).map((r) =>
+        `${r.label} ↔ ${r.usOccupation || '无直接美国职业口径'}（SOC ${r.soc || '—'}）：年薪中位数 ${formatUsd(r.medianUsd)}，2025–35 增长 ${formatGrowth(r.growthPct)}，典型学历 ${r.entryEducation || '—'}，证据等级 ${r.blsVerified ? 'BLS 原文' : 'PayCrunch 估算（不得作为 BLS 数据引用）'}。${r.note}`,
+      ).join('\n\n') + '\n\n口径说明：以上为美国 BLS/O*NET 国际参照，不参与本校培养诊断与 28,640 条需求样本计算。';
+      return {
+        content,
+        summary: `返回 ${Math.min(list.length, 8)} 条国际职业参照（美国口径）`,
+        card: { kind: 'report', title: `国际职业对标 · ${key || '全景'}`, payload: { type: 'benchmark', rows: list.slice(0, 8) } },
+      };
+    },
+  },
+  {
     name: 'generate_report',
     label: '生成产教融合诊断报告',
     description: '汇总宏观/中观/微观三维诊断结果，输出面向指定角色（管理者/院系负责人/课程负责人/学生）的结构化报告要点。',
@@ -179,23 +222,27 @@ export const tools: ToolDef[] = [
       },
     },
     run: (args) => {
-      const major = str(args.major, '计算机科学与技术');
-      const course = str(args.course, '数据结构');
+      const scope = validScope(args.scope);
+      const major = scopedMajor(args.major, scope);
+      const course = scopedCourse(args.course, scope);
       const role = str(args.role, '院系负责人');
-      const sim = similarityMatrix().filter((c) => (c.a === major || c.b === major) && c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 3);
-      const comp = competencyDiagnosis();
-      const gaps = knowledgeGaps(course);
+      const sim = similarityMatrix(scope).filter((c) => (c.a === major || c.b === major) && c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 3);
+      const comp = competencyDiagnosis(major);
+      const gaps = knowledgeGaps(course, { scope });
+      const scopedCourses = coursesInScope(scope);
+      const courseNames = new Set(scopedCourses.map((c) => c.name));
+      const kpCount = knowledgePoints.filter((k) => k.courseNames.some((name) => courseNames.has(name))).length;
       const content = [
-        `【三维诊断摘要 · 面向${role}】`,
+        `【三维诊断摘要 · 面向${role} · ${scopeLabel(scope)}】`,
         `宏观：${major} 同质化风险 TOP3 → ${sim.map((s) => `${s.a === major ? s.b : s.a}(${s.score})`).join('、')}`,
         `中观：培养不足能力 ${comp.filter((c) => c.state === '培养不足').map((c) => c.name).join('、')}；过度培养 ${comp.filter((c) => c.state === '过度培养').map((c) => c.name).join('、') || '无'}`,
         `微观：${course} 需调整知识点 ${gaps.filter((g) => g.label !== '保持').length} 项，其中应新增 ${gaps.filter((g) => g.label === '应新增').length} 项`,
-        `数据规模：${demoStats.sampledMajors} 个抽样专业 / ${demoStats.courseCount} 门课程 / ${demoStats.knowledgePointCount} 个知识点 / ${demoStats.jdTotal.toLocaleString()} 条岗位需求`,
+        `数据规模：${majorsInScope(scope).length} 个专业 / ${scopedCourses.length} 门课程 / ${kpCount} 个知识点 / ${demoStats.jdTotal.toLocaleString()} 条岗位需求`,
       ].join('\n');
       return {
         content,
         summary: `已生成面向${role}的三维诊断报告`,
-        card: { kind: 'report', title: `${major} · 产教融合诊断报告（${role}）`, payload: { type: 'report', major, course, role, sim, comp, gaps } },
+        card: { kind: 'report', title: `${major} · 产教融合诊断报告（${role}）`, payload: { type: 'report', major, course, role, scope, sim, comp, gaps } },
       };
     },
   },
@@ -213,13 +260,14 @@ export const tools: ToolDef[] = [
       },
     },
     run: (args) => {
-      const major = str(args.major, '计算机科学与技术');
+      const scope = validScope(args.scope);
+      const major = scopedMajor(args.major, scope);
       const job = str(args.target_job, 'AI应用开发工程师');
       const optimize = args.optimize === true || args.optimize === 'true';
       const opt = optimize ? autoOptimize(major, job, Math.max(0, Math.min(96, num(args.budget, 48)))) : { plan: baselinePlan(major, job), trace: [] as string[] };
       const r = simulate(opt.plan);
       const content = [
-        `【培养方案改革沙盘 · ${major} → ${job}】`,
+        `【培养方案改革沙盘 · ${major} → ${job} · ${scopeLabel(scope)}】`,
         `岗位匹配度 ${r.before.match} → ${r.after.match}（${r.after.match - r.before.match > 0 ? '+' : ''}${(r.after.match - r.before.match).toFixed(1)}）`,
         `能力均衡度 ${r.before.balance} → ${r.after.balance}；现代工具覆盖 ${r.before.modern} → ${r.after.modern}`,
         `实践学时占比 ${r.before.practice}% → ${r.after.practice}%；总学时 ${r.before.totalHours} → ${r.after.totalHours}`,
@@ -248,8 +296,9 @@ export const tools: ToolDef[] = [
       required: ['job'],
     },
     run: (args) => {
+      const scope = validScope(args.scope);
       const job = str(args.job, 'AI应用开发工程师');
-      const major = str(args.major, '计算机科学与技术');
+      const major = scopedMajor(args.major, scope);
       const known = Array.isArray(args.known) ? (args.known as unknown[]).filter((x) => typeof x === 'string').slice(0, 40) as string[] : [];
       const p = planPath(job, major, known);
       const content = [
@@ -279,8 +328,9 @@ export const tools: ToolDef[] = [
       required: ['course'],
     },
     run: (args) => {
-      const course = str(args.course, '数据结构');
-      const plan = { ...baselinePlan(str(args.major, '计算机科学与技术'), str(args.target_job, 'AI应用开发工程师')) };
+      const scope = validScope(args.scope);
+      const course = scopedCourse(args.course, scope);
+      const plan = { ...baselinePlan(scopedMajor(args.major, scope), str(args.target_job, 'AI应用开发工程师')) };
       const md = generateSyllabus(course, plan);
       return {
         content: md.slice(0, 1400),
@@ -291,24 +341,37 @@ export const tools: ToolDef[] = [
   },
 ];
 
+for (const tool of tools) {
+  const properties = tool.parameters.properties as Record<string, unknown> | undefined;
+  tool.parameters = {
+    ...tool.parameters,
+    properties: {
+      scope: { type: 'string', enum: ['school', 'all'], description: '数据范围；school 为试点校，all 为全国观察池。以服务端当前会话范围为准' },
+      ...(properties || {}),
+    },
+  };
+}
+
 export const toolSchemas = tools.map((t) => ({
   type: 'function' as const,
   function: { name: t.name, description: t.description, parameters: t.parameters },
 }));
 
-export function runTool(name: string, args: Record<string, unknown> = {}) {
+export function runTool(name: string, args: Record<string, unknown> = {}, scope: DataScope = 'school', ownerId?: string) {
   const t = tools.find((x) => x.name === name);
   if (!t) return { content: `未知工具 ${name}`, summary: '工具调用失败' };
-  try { return t.run(args); } catch (e) {
+  try { return t.run({ ...args, scope: validScope(scope) }, { ownerId }); } catch (e) {
     return { content: `工具执行异常：${(e as Error).message}`, summary: '工具执行异常' };
   }
 }
 
 /** 意图 → 工具链（本地确定性引擎使用，同时也是 LLM 的 few-shot 规划参考） */
-export function routeIntent(query: string): { name: string; args: Record<string, unknown> }[] {
+export function routeIntent(query: string, scope: DataScope = 'school'): { name: string; args: Record<string, unknown> }[] {
   const q = query.trim();
-  const majorHit = majors.find((m) => q.includes(m.name));
-  const courseHit = courses.find((c) => q.includes(c.name));
+  const scopedMajors = majorsInScope(scope);
+  const scopedCourses = coursesInScope(scope);
+  const majorHit = scopedMajors.find((m) => q.includes(m.name));
+  const courseHit = scopedCourses.find((c) => q.includes(c.name));
   const jobHit = jobs.find((j) => q.includes(j.title) || j.title.includes(q.slice(0, 4)));
   const plan: { name: string; args: Record<string, unknown> }[] = [
     { name: 'retrieve_knowledge', args: { query: q, top_k: 4 } },
@@ -341,7 +404,7 @@ export function routeIntent(query: string): { name: string; args: Record<string,
   if (/图谱|节点|关系/.test(q) && !plan.some((p) => p.name === 'query_graph')) {
     plan.push({ name: 'query_graph', args: { layer: /知识点|技能/.test(q) ? 'micro' : /能力/.test(q) ? 'meso' : 'macro', sides: ['supply', 'demand'], focus_major: majorHit?.name || '计算机科学与技术' } });
   }
-  return plan;
+  return plan.map((step) => ({ ...step, args: { ...step.args, scope } }));
 }
 
 export const toolOverview = {

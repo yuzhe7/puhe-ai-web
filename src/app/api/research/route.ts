@@ -33,8 +33,9 @@ export async function POST(req: NextRequest) {
         }
       };
       try {
-        for await (const e of runResearch(query)) if (!send(e)) return;
+        for await (const e of runResearch(query, req.signal)) if (!send(e)) return;
       } catch (err) {
+        if (req.signal.aborted) return;
         // 异常详情只写服务端日志，SSE 回传稳定文案，避免泄漏内部路径与上游错误
         console.error('[puhe:research]', String((err as Error).message).replace(/[\r\n]+/g, ' ').slice(0, 300));
         send({ type: 'error', message: '研究流程异常，已安全终止并保留已获取的证据' });

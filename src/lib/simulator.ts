@@ -49,7 +49,68 @@ export interface SimResult {
   skillRows: { name: string; demand: number; before: number; after: number; coveredBy: string }[];
   advice: string[];
   evidence: { label: string; text: string }[];
+  sensitivity: {
+    match: { low: number; high: number; demandScale: [number, number]; coverageScale: [number, number] };
+    gapCount: { low: number; high: number };
+  };
 }
+
+export interface EvaluationAssumptions {
+  demandScale?: number;
+  coverageScale?: number;
+}
+
+export interface ReformConstraints {
+  extraHoursBudget: number;
+  maxSteps: number;
+  maxModules: number;
+  minBalance: number;
+  maxPracticeShare: number;
+  maxCourseIncrease: number;
+  allowCompression: boolean;
+}
+
+export interface ReformOptimization {
+  plan: SimPlan;
+  trace: string[];
+  status: 'optimized' | 'converged' | 'infeasible';
+  objective: number;
+  violations: string[];
+  constraints: ReformConstraints;
+}
+
+export interface ReformScenario {
+  id: 'steady' | 'ambitious';
+  label: string;
+  description: string;
+  optimization: ReformOptimization;
+}
+
+const OBJECTIVE_WEIGHTS = { match: 0.5, balance: 0.2, modern: 0.15, practice: 0.1, gap: 0.05 };
+const SENSITIVITY_RANGE: [number, number] = [0.9, 1.1];
+export const COURSE_PREREQUISITES: Record<string, string[]> = {
+  '数据结构': ['程序设计基础'],
+  '面向对象程序设计': ['程序设计基础'],
+  '算法设计与分析': ['数据结构'],
+  '操作系统': ['程序设计基础', '计算机组成原理'],
+  '计算机网络': ['程序设计基础'],
+  '数据库原理': ['程序设计基础'],
+  '软件工程': ['面向对象程序设计'],
+  '软件测试与质量保障': ['程序设计基础'],
+  'Web应用开发': ['程序设计基础'],
+  'Python数据分析': ['程序设计基础'],
+  '大数据技术原理': ['Python数据分析'],
+  '数据挖掘': ['Python数据分析'],
+  '机器学习': ['线性代数', '概率论与数理统计', 'Python数据分析'],
+  '深度学习': ['机器学习'],
+  '电力系统分析': ['电路原理'],
+  '继电保护原理': ['电力系统分析'],
+  '自动控制原理': ['电路原理', '数字电子技术'],
+  'PLC与工业控制': ['自动控制原理'],
+  '水工建筑物': ['水力学', '材料力学'],
+  '工程水文': ['概率论与数理统计'],
+  '地理信息系统': ['程序设计基础'],
+};
 
 const MODERN_SKILLS = new Set([
   'Git与CI/CD', 'Docker与容器化', '自动化测试', '微服务与分布式', 'React/Vue组件化',
@@ -102,7 +163,9 @@ export function baselinePlan(majorName: string, targetJob: string): SimPlan {
 
 interface KpState { name: string; aliases: string[]; demand: number; coverage: number; course: string }
 
-function evaluate(plan: SimPlan): { metrics: SimMetrics; kps: KpState[]; skillRows: SimResult['skillRows']; courseRows: CourseRow[] } {
+function evaluate(plan: SimPlan, assumptions: EvaluationAssumptions = {}): { metrics: SimMetrics; kps: KpState[]; skillRows: SimResult['skillRows']; courseRows: CourseRow[] } {
+  const demandScale = assumptions.demandScale ?? 1;
+  const coverageScale = assumptions.coverageScale ?? 1;
   const major = majors.find((m) => m.name === plan.major) || majors[0];
   const job = jobs.find((j) => j.title === plan.targetJob) || jobs[0];
   const courseRows: CourseRow[] = [];
@@ -122,12 +185,13 @@ function evaluate(plan: SimPlan): { metrics: SimMetrics; kps: KpState[]; skillRo
     const ratio = removed ? 0 : clamp(newHours / c.hours, 0, 2);
     const action: CourseRow['action'] = removed ? '移除' : newHours > c.hours ? '增加学时' : newHours < c.hours ? '压缩学时' : '保持';
     courseRows.push({ name: c.name, category: c.category, baseHours: c.hours, hours: removed ? 0 : newHours, kpCount: c.knowledgePoints.length, action });
+    if (removed) return;
     c.knowledgePoints.forEach((kn) => {
       const meta = knowledgePoints.find((k) => k.name === kn);
       if (!meta) return;
       kps.push({
-        name: kn, aliases: meta.aliases, demand: meta.industryDemand, course: c.name,
-        coverage: clamp((meta.hours * ratio) / 10, 0, 1),
+        name: kn, aliases: meta.aliases, demand: clamp(meta.industryDemand * demandScale, 0, 100), course: c.name,
+        coverage: clamp(((meta.hours * ratio) / 10) * coverageScale, 0, 1),
       });
     });
   });
@@ -140,7 +204,7 @@ function evaluate(plan: SimPlan): { metrics: SimMetrics; kps: KpState[]; skillRo
   let weighted = 0, weightSum = 0;
   job.skills.forEach((sn) => {
     const s = skills.find((x) => x.name === sn);
-    const demand = s?.demand ?? 70;
+    const demand = clamp((s?.demand ?? 70) * demandScale, 0, 100);
     let best = 0, coveredBy = '未覆盖';
     kps.forEach((k) => {
       const v = alignScore(k.name, k.aliases, sn) * (0.35 + 0.65 * k.coverage);
@@ -162,7 +226,7 @@ function evaluate(plan: SimPlan): { metrics: SimMetrics; kps: KpState[]; skillRo
   let mw = 0, msum = 0;
   MODERN_SKILLS.forEach((sn) => {
     const s = skills.find((x) => x.name === sn);
-    const d = s?.demand ?? 70;
+    const d = clamp((s?.demand ?? 70) * demandScale, 0, 100);
     let best = 0;
     kps.forEach((k) => { best = Math.max(best, alignScore(k.name, k.aliases, sn) * (0.35 + 0.65 * k.coverage)); });
     plan.modules.forEach((m) => {
@@ -194,9 +258,9 @@ function evaluate(plan: SimPlan): { metrics: SimMetrics; kps: KpState[]; skillRo
   };
 }
 
-export function simulate(plan: SimPlan): SimResult {
-  const base = evaluate(baselinePlan(plan.major, plan.targetJob));
-  const cur = evaluate(plan);
+export function simulate(plan: SimPlan, assumptions: EvaluationAssumptions = {}): SimResult {
+  const base = evaluate(baselinePlan(plan.major, plan.targetJob), assumptions);
+  const cur = evaluate(plan, assumptions);
   const before = base.metrics;
   const after = cur.metrics;
 
@@ -225,13 +289,32 @@ export function simulate(plan: SimPlan): SimResult {
   if (plan.removed.length) advice.push(`移除 ${plan.removed.join('、')} 前，请确认其知识点已由其他课程承接，避免形成新的能力断点。`);
 
   const evidence = [
-    { label: '岗位 JD', text: `${plan.targetJob} · 核心技能 ${skillRows.length} 项，需求强度来自 ${jobCountLabel(plan.targetJob)} 条在招岗位样本文本` },
+    { label: '岗位需求', text: `${plan.targetJob} · 核心技能 ${skillRows.length} 项，需求强度基于 ${jobCountLabel(plan.targetJob)} 条演示岗位发布量估算` },
     { label: '对齐算法', text: '技能 ↔ 知识点采用「别名精确命中 + 字符二元组余弦 + 领域规则」跨域语义对齐，再乘以教学覆盖系数' },
     { label: '培养方案', text: `${plan.major} · ${curriculumOf(plan.major).length} 门课程 / ${new Set(cur.kps.map((k) => k.name)).size} 个知识点，学时来自课程大纲` },
     { label: '毕业要求', text: '工程教育认证 12 项毕业要求校内覆盖度 vs 岗位 JD 需求强度，新增模块对「现代工具 / 项目管理 / 沟通」产生增益' },
   ];
 
-  return { plan, jobTitle: plan.targetJob, before, after, radar, courseRows: cur.courseRows, skillRows, advice, evidence };
+  const sensitivityCases = SENSITIVITY_RANGE.flatMap((demandScale) =>
+    SENSITIVITY_RANGE.map((coverageScale) => evaluate(plan, { demandScale, coverageScale }).metrics),
+  );
+  const sensitivity = {
+    match: {
+      low: Math.min(after.match, ...sensitivityCases.map((metrics) => metrics.match)),
+      high: Math.max(after.match, ...sensitivityCases.map((metrics) => metrics.match)),
+      demandScale: SENSITIVITY_RANGE,
+      coverageScale: SENSITIVITY_RANGE,
+    },
+    gapCount: {
+      low: Math.min(after.gapCount, ...sensitivityCases.map((metrics) => metrics.gapCount)),
+      high: Math.max(after.gapCount, ...sensitivityCases.map((metrics) => metrics.gapCount)),
+    },
+  };
+  if (sensitivity.match.high - sensitivity.match.low >= 5) {
+    advice.push(`岗位匹配度对需求强度与教学覆盖假设较敏感，合理区间为 **${sensitivity.match.low}–${sensitivity.match.high} 分**；正式决策前建议补充真实 JD 与课程达成度数据。`);
+  }
+
+  return { plan, jobTitle: plan.targetJob, before, after, radar, courseRows: cur.courseRows, skillRows, advice, evidence, sensitivity };
 }
 
 function jobCountLabel(title: string) {
@@ -242,60 +325,160 @@ function jobCountLabel(title: string) {
  * 带预算约束的贪心寻优：在「增加/压缩学时 + 新增产业模块」的候选动作空间里，
  * 每轮选择「单位学时成本带来的匹配度增益」最大的动作，直到预算耗尽或无正增益。
  */
-export function autoOptimize(majorName: string, targetJob: string, extraHoursBudget = 48, maxSteps = 6): { plan: SimPlan; trace: string[] } {
-  let plan = baselinePlan(majorName, targetJob);
-  const baseHours = simulate(plan).before.totalHours;
-  const ceiling = baseHours + extraHoursBudget;
+function objectiveOf(metrics: SimMetrics) {
+  const gapScore = clamp(100 - metrics.gapCount * 3.2);
+  return metrics.match * OBJECTIVE_WEIGHTS.match
+    + metrics.balance * OBJECTIVE_WEIGHTS.balance
+    + metrics.modern * OBJECTIVE_WEIGHTS.modern
+    + metrics.practice * OBJECTIVE_WEIGHTS.practice
+    + gapScore * OBJECTIVE_WEIGHTS.gap;
+}
+
+function prerequisiteViolations(plan: SimPlan) {
+  const retained = new Set(curriculumOf(plan.major)
+    .filter((c) => !plan.removed.includes(c.name) && (plan.hours[c.name] ?? c.baseHours) > 0)
+    .map((c) => c.name));
+  const violations: string[] = [];
+  Object.entries(COURSE_PREREQUISITES).forEach(([course, prerequisites]) => {
+    if (!retained.has(course)) return;
+    prerequisites.forEach((prerequisite) => {
+      if (!retained.has(prerequisite)) violations.push(`${course} 缺少先修课程 ${prerequisite}`);
+    });
+  });
+  return violations;
+}
+
+function constraintViolations(plan: SimPlan, metrics: SimMetrics, baseHours: number, constraints: ReformConstraints) {
+  const violations: string[] = [];
+  if (metrics.totalHours > baseHours + constraints.extraHoursBudget) violations.push('总学时超出预算');
+  if (metrics.balance < constraints.minBalance) violations.push('毕业要求均衡度低于下限');
+  if (metrics.practice > constraints.maxPracticeShare) violations.push('实践学时占比高于上限');
+  if (plan.modules.length > constraints.maxModules) violations.push('产业模块数量超过上限');
+  violations.push(...prerequisiteViolations(plan));
+  return violations;
+}
+
+export function optimizeReform(
+  majorName: string,
+  targetJob: string,
+  overrides: Partial<ReformConstraints> & { initialPlan?: SimPlan } = {},
+): ReformOptimization {
+  const { initialPlan, ...constraintOverrides } = overrides;
+  const constraints: ReformConstraints = {
+    extraHoursBudget: 48,
+    maxSteps: 6,
+    maxModules: 3,
+    minBalance: 50,
+    maxPracticeShare: 60,
+    maxCourseIncrease: 8,
+    allowCompression: false,
+    ...constraintOverrides,
+  };
+  const baseline = baselinePlan(majorName, targetJob);
+  let plan = initialPlan?.major === majorName && initialPlan.targetJob === targetJob
+    ? { ...initialPlan, hours: { ...initialPlan.hours }, modules: [...initialPlan.modules], removed: [...initialPlan.removed] }
+    : baseline;
+  const baseHours = evaluate(baseline).metrics.totalHours;
   const trace: string[] = [];
+  let appliedSteps = 0;
   type Candidate = { plan: SimPlan; gain: number; cost: number; label: string };
 
-  for (let step = 0; step < maxSteps; step += 1) {
-    const state: { best: Candidate | null } = { best: null };
-    const res0 = simulate(plan);
-    const curMatch = res0.after.match;
+  for (let step = 0; step < constraints.maxSteps; step += 1) {
+    const currentEval = evaluate(plan);
+    const currentObjective = objectiveOf(currentEval.metrics);
+    let best: Candidate | null = null;
 
     const tryCandidate = (candidate: SimPlan, label: string, cost: number) => {
-      const res = simulate(candidate);
-      if (res.after.totalHours > ceiling) return;
-      const gain = res.after.match - curMatch;
+      const metrics = evaluate(candidate).metrics;
+      if (constraintViolations(candidate, metrics, baseHours, constraints).length) return;
+      const gain = objectiveOf(metrics) - currentObjective;
       const efficiency = gain / Math.max(1, cost);
-      const prev = state.best;
-      if (gain > 0.15 && (!prev || efficiency > prev.gain / prev.cost || (efficiency === prev.gain / prev.cost && gain > prev.gain))) {
-        state.best = { plan: candidate, gain, cost, label };
+      if (gain <= 0.15) return;
+      if (!best || efficiency > best.gain / best.cost || (efficiency === best.gain / best.cost && gain > best.gain)) {
+        best = { plan: candidate, gain, cost, label };
       }
     };
 
-    // 候选动作 1：为岗位低覆盖技能新增产业模块
-    const weakSkills = res0.skillRows.filter((r) => r.after < 70).sort((a, b) => b.demand - a.demand).slice(0, 5);
-    weakSkills.forEach((r) => {
-      if (plan.modules.includes(r.name) || plan.modules.length >= 4) return;
+    currentEval.skillRows.filter((r) => r.after < 70).sort((a, b) => b.demand - a.demand).slice(0, 5).forEach((r) => {
+      if (plan.modules.includes(r.name) || plan.modules.length >= constraints.maxModules) return;
       tryCandidate({ ...plan, modules: [...plan.modules, r.name] }, `新增产业模块「${r.name}」`, MODULE_HOURS);
     });
 
-    // 候选动作 2：为课程增加 8 学时（提升知识点教学覆盖）
     curriculumOf(majorName).forEach((c) => {
       if (plan.removed.includes(c.name)) return;
-      const next = Math.min(96, (plan.hours[c.name] ?? c.baseHours) + 8);
-      if (next === (plan.hours[c.name] ?? c.baseHours)) return;
-      tryCandidate({ ...plan, hours: { ...plan.hours, [c.name]: next } }, `${c.name} +8 学时`, 8);
+      const currentHours = plan.hours[c.name] ?? c.baseHours;
+      const next = Math.min(96, currentHours + constraints.maxCourseIncrease);
+      if (next === currentHours) return;
+      tryCandidate({ ...plan, hours: { ...plan.hours, [c.name]: next } }, `${c.name} +${next - currentHours} 学时`, next - currentHours);
     });
 
-    // 候选动作 3：压缩低需求课程 8 学时（成本按 1 计，释放学时预算）
-    curriculumOf(majorName).forEach((c) => {
-      if (plan.removed.includes(c.name)) return;
-      const seat = courses.find((x) => x.name === c.name);
-      const avgDemand = (seat?.knowledgePoints || []).reduce((s, kn) => s + (knowledgePoints.find((k) => k.name === kn)?.industryDemand ?? 50), 0) / Math.max(1, seat?.knowledgePoints.length || 1);
-      if (avgDemand > 55) return;
-      const next = Math.max(24, (plan.hours[c.name] ?? c.baseHours) - 8);
-      if (next === (plan.hours[c.name] ?? c.baseHours)) return;
-      tryCandidate({ ...plan, hours: { ...plan.hours, [c.name]: next } }, `${c.name} -8 学时`, 1);
-    });
+    if (constraints.allowCompression) {
+      curriculumOf(majorName).forEach((c) => {
+        if (plan.removed.includes(c.name)) return;
+        const seat = courses.find((x) => x.name === c.name);
+        const avgDemand = (seat?.knowledgePoints || []).reduce((sum, kn) => sum + (knowledgePoints.find((k) => k.name === kn)?.industryDemand ?? 50), 0) / Math.max(1, seat?.knowledgePoints.length || 0);
+        if (avgDemand > 55) return;
+        const isPrerequisite = Object.values(COURSE_PREREQUISITES).some((items) => items.includes(c.name));
+        const minimum = isPrerequisite ? 32 : 24;
+        const next = Math.max(minimum, (plan.hours[c.name] ?? c.baseHours) - 8);
+        if (next === (plan.hours[c.name] ?? c.baseHours)) return;
+        tryCandidate({ ...plan, hours: { ...plan.hours, [c.name]: next } }, `${c.name} -8 学时`, 1);
+      });
+    }
 
-    if (!state.best) { trace.push(`第 ${step + 1} 轮：候选动作均无正增益，搜索收敛`); break; }
-    const b = state.best;
-    plan = b.plan;
-    trace.push(`第 ${step + 1} 轮选择 ${b.label}，岗位匹配度 +${b.gain.toFixed(1)}（单位学时增益 ${(b.gain / b.cost).toFixed(2)}）`);
+    if (!best) {
+      trace.push(`第 ${step + 1} 轮：候选动作均满足约束但无正增益，搜索收敛`);
+      break;
+    }
+    const selected = best as Candidate;
+    plan = selected.plan;
+    appliedSteps += 1;
+    trace.push(`第 ${step + 1} 轮选择 ${selected.label}，综合目标 +${selected.gain.toFixed(1)}（单位学时增益 ${(selected.gain / selected.cost).toFixed(2)}）`);
   }
+
+  const metrics = evaluate(plan).metrics;
+  const violations = constraintViolations(plan, metrics, baseHours, constraints);
+  return {
+    plan,
+    trace,
+    status: violations.length ? 'infeasible' : appliedSteps ? 'optimized' : 'converged',
+    objective: +objectiveOf(metrics).toFixed(2),
+    violations,
+    constraints,
+  };
+}
+
+export function validateReformPlan(plan: SimPlan, extraHoursBudget = 48) {
+  const constraints: ReformConstraints = {
+    extraHoursBudget, maxSteps: 0, maxModules: 6, minBalance: 45, maxPracticeShare: 70, maxCourseIncrease: 72, allowCompression: true,
+  };
+  const baseHours = evaluate(baselinePlan(plan.major, plan.targetJob)).metrics.totalHours;
+  return constraintViolations(plan, evaluate(plan).metrics, baseHours, constraints);
+}
+
+export function buildReformScenarios(majorName: string, targetJob: string, extraHoursBudget?: number): ReformScenario[] {
+  return [
+    {
+      id: 'steady',
+      label: '稳妥方案',
+      description: '控制模块数量、不压缩现有课程，优先满足毕业要求与学时纪律。',
+      optimization: optimizeReform(majorName, targetJob, {
+        extraHoursBudget: Math.min(48, extraHoursBudget ?? 48), maxSteps: 5, maxModules: 2, minBalance: 55, maxPracticeShare: 55, maxCourseIncrease: 8, allowCompression: false,
+      }),
+    },
+    {
+      id: 'ambitious',
+      label: '进取方案',
+      description: '允许压缩低需求课程并增加产业模块，适合有校企协同资源的专业。',
+      optimization: optimizeReform(majorName, targetJob, {
+        extraHoursBudget: Math.min(80, extraHoursBudget ?? 80), maxSteps: 7, maxModules: 4, minBalance: 45, maxPracticeShare: 65, maxCourseIncrease: 16, allowCompression: true,
+      }),
+    },
+  ];
+}
+
+export function autoOptimize(majorName: string, targetJob: string, extraHoursBudget = 48, maxSteps = 6): { plan: SimPlan; trace: string[] } {
+  const { plan, trace } = optimizeReform(majorName, targetJob, { extraHoursBudget, maxSteps });
   return { plan, trace };
 }
 

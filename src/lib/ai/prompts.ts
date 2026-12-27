@@ -47,9 +47,9 @@ export const FEW_SHOT = [
   },
 ];
 
-export function buildMessages(query: string, history: { role: string; content: string }[], evidence: string) {
+export function buildMessages(query: string, history: { role: string; content: string }[], evidence: string, scope: 'school' | 'all' = 'school') {
   return [
-    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'system', content: `${SYSTEM_PROMPT}\n\n本轮数据范围固定为 ${scope === 'all' ? '全国观察池（本校 + 全国目录）' : '试点校'}。所有专业、课程与诊断工具必须使用该范围，不得混用其他口径。` },
     ...history.slice(-6).map((h) => ({ role: h.role, content: h.content })),
     {
       role: 'system',

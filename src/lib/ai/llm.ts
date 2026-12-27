@@ -14,7 +14,9 @@ import { verifyGrounding, FALLBACK_ANSWER, sanitizeForLog } from './safety';
 import { resolveProvider, PROVIDERS } from './providers';
 import { getRuntimeSettings } from './runtime-config';
 import { retrieve } from '../rag';
+import { secureFetch } from '../secure-fetch';
 import type { StreamEvent } from '../types';
+import type { DataScope } from '../data-scope';
 
 export interface LlmConfig {
   apiKey: string;
@@ -142,7 +144,14 @@ async function readSSE(body: ReadableStream<Uint8Array>, onDelta: (s: string) =>
   let finish = false;
 
   while (!finish) {
-    const { value, done } = await reader.read();
+    let read: ReadableStreamReadResult<Uint8Array>;
+    try {
+      read = await reader.read();
+    } catch (error) {
+      await reader.cancel().catch(() => undefined);
+      throw error;
+    }
+    const { value, done } = read;
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split('\n');
@@ -176,9 +185,22 @@ async function readSSE(body: ReadableStream<Uint8Array>, onDelta: (s: string) =>
   return { content: content || reasoning, reasoning, toolCalls: Array.from(calls.values()) };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) return reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+  const timer = setTimeout(done, ms);
+  const onAbort = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+    reject(signal?.reason || new DOMException('Aborted', 'AbortError'));
+  };
+  function done() {
+    signal?.removeEventListener('abort', onAbort);
+    resolve();
+  }
+  signal?.addEventListener('abort', onAbort, { once: true });
+});
 
-async function callLLM(cfg: LlmConfig, messages: unknown[], useTools: boolean, onDelta: (s: string) => void) {
+async function callLLM(cfg: LlmConfig, messages: unknown[], useTools: boolean, onDelta: (s: string) => void, signal?: AbortSignal) {
   const payload = JSON.stringify({
     model: cfg.model,
     messages,
@@ -191,11 +213,12 @@ async function callLLM(cfg: LlmConfig, messages: unknown[], useTools: boolean, o
   const maxAttempts = cfg.throttleProne ? 3 : 1;
   let res: Response | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+    res = await secureFetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
       body: payload,
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.any([AbortSignal.timeout(60000), ...(signal ? [signal] : [])]),
+      redirect: 'error',
     });
     if (res.status !== 429 || attempt === maxAttempts) break;
     const retryAfter = Number(res.headers.get('retry-after'));
@@ -203,7 +226,7 @@ async function callLLM(cfg: LlmConfig, messages: unknown[], useTools: boolean, o
       ? Math.min(8000, retryAfter * 1000)
       : Math.min(8000, attempt * 1500);
     console.warn(`[puhe:llm] 上游限流，${waitMs}ms 后第 ${attempt + 1} 次重试`);
-    await sleep(waitMs);
+    await sleep(waitMs, signal);
   }
   if (!res || !res.ok || !res.body) {
     const status = res?.status ?? 0;
@@ -221,8 +244,12 @@ export async function* runLLMAgent(
   query: string,
   history: { role: string; content: string }[],
   cfg: LlmConfig,
+  signal?: AbortSignal,
+  scope: DataScope = 'school',
+  ownerId?: string,
 ): AsyncGenerator<StreamEvent> {
-  const hits = retrieve(query, 5);
+  signal?.throwIfAborted();
+  const hits = retrieve(query, 5, ownerId);
   const evidence = hits.map((h, i) => `[${i + 1}] ${h.title}（${h.sourceType}）\n${h.text}`).join('\n\n');
   yield { type: 'step', agent: '检索智能体', stage: 'RAG 召回', text: `召回 ${hits.length} 条产教双侧证据片段` };
   yield {
@@ -230,17 +257,18 @@ export async function* runLLMAgent(
     items: hits.map((h) => ({ source: h.source, title: h.title, snippet: h.text.slice(0, 140) })),
   };
 
-  const messages: unknown[] = buildMessages(query, history, evidence);
+  const messages: unknown[] = buildMessages(query, history, evidence, scope);
   let rounds = 0;
   let final = '';
   let toolCount = 0;
 
   while (rounds < 4) {
+    signal?.throwIfAborted();
     rounds += 1;
     let result: { content: string; reasoning: string; toolCalls: ToolCall[] };
     const queue = new DeltaQueue();
     let failure: Error | null = null;
-    const pending = callLLM(cfg, messages, rounds === 1, (s) => queue.push(s))
+    const pending = callLLM(cfg, messages, rounds === 1, (s) => queue.push(s), signal)
       .catch((e) => { failure = e as Error; return { content: '', reasoning: '', toolCalls: [] as ToolCall[] }; })
       .finally(() => queue.close());
     for await (const token of queue.iter()) yield { type: 'delta', text: token };
@@ -266,7 +294,8 @@ export async function* runLLMAgent(
       let args: Record<string, unknown> = {};
       try { args = JSON.parse(tc.args || '{}'); } catch { args = {}; }
       yield { type: 'step', agent: '对齐智能体', stage: 'Function Calling', text: `调用 ${tc.name}` };
-      const out = runTool(tc.name, args);
+      args = { ...args, scope };
+      const out = runTool(tc.name, args, scope, ownerId);
       toolCount += 1;
       yield { type: 'tool', name: tc.name, label: tc.name, args, summary: out.summary };
       if (out.card) yield { type: 'card', card: out.card };
@@ -290,17 +319,17 @@ export async function* runLLMAgent(
  * 单次非流式补全（供 Deep Research 的子问题拆解与证据综合使用）。
  * 复用与 Agent 相同的 OpenAI 兼容端点与密钥配置，不引入第二套鉴权逻辑。
  */
-export async function llmComplete(cfg: LlmConfig, system: string, user: string): Promise<string> {
+export async function llmComplete(cfg: LlmConfig, system: string, user: string, signal?: AbortSignal): Promise<string> {
   const result = await callLLM(cfg, [
     { role: 'system', content: system },
     { role: 'user', content: user },
-  ], false, () => undefined);
+  ], false, () => undefined, signal);
   return result.content.trim();
 }
 
 /** 多模态：图片/截图 → 视觉模型抽取岗位技能（未配置时由调用方走演示模式） */
-export async function visionExtract(dataUrl: string, cfg: LlmConfig): Promise<string> {
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+export async function visionExtract(dataUrl: string, cfg: LlmConfig, signal?: AbortSignal): Promise<string> {
+  const res = await secureFetch(`${cfg.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
     body: JSON.stringify({
@@ -314,7 +343,8 @@ export async function visionExtract(dataUrl: string, cfg: LlmConfig): Promise<st
       }],
       max_tokens: 600,
     }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.any([AbortSignal.timeout(60000), ...(signal ? [signal] : [])]),
+    redirect: 'error',
   });
   if (!res.ok) throw new Error(`视觉模型返回 ${res.status}`);
   const json = await res.json();

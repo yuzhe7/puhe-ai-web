@@ -9,7 +9,7 @@ export default function NotFound() {
         <div className="mono-num mt-4 text-[34px] font-bold text-ink-900">404</div>
         <h2 className="text-[15px] font-semibold text-ink-900">没有找到这个页面</h2>
         <p className="mt-2 text-[12px] text-ink-500">可以使用 ⌘K 命令面板搜索专业、课程、岗位，或回到总览驾驶舱。</p>
-        <Link href="/" className="btn-primary mx-auto mt-5 !text-xs"><Home size={14} /> 返回总览</Link>
+        <Link href="/workspace" className="btn-primary mx-auto mt-5 !text-xs"><Home size={14} /> 返回总览</Link>
       </div>
     </div>
   );

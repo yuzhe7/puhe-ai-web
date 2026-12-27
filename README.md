@@ -31,7 +31,7 @@
 | 培养目标与需求脱节     | 工程教育认证 12 项毕业要求 × 岗位能力需求，四态偏差矩阵           |
 | 课程优化缺乏依据      | 知识点 ↔ 技能跨域语义对齐，输出「应加强 / 应新增 / 可精简」指令      |
 | 需求信息碎片化       | 多模态文档接入 → 自动切片 → 端侧向量检索 → 强制证据引用          |
-| **改革方案无法预演**  | 培养方案改革沙盘：调整学时 / 增删产业模块，实时重算五维指标，带预算约束自动寻优 |
+| **改革方案无法预演**  | 培养方案改革沙盘：调整学时 / 增删产业模块，实时重算五维指标，带预算约束自动寻优；方案版本库支持保存 / 对比 / 回滚 |
 | **学生缺少个性化路径** | 岗位能力路径：多源 Dijkstra 求最短补强链，输出分学期学习计划与学时预算  |
 
 ---
@@ -40,16 +40,16 @@
 
 ```
 ┌────────────────────────────── 浏览器（AI Native 前端） ──────────────────────────────┐
-│ Next.js 14 App Router · React 18 · TypeScript(strict) · Tailwind CSS 设计令牌         │
+│ Next.js 15.5.29 App Router · React 18 · TypeScript(strict) · Tailwind CSS 设计令牌   │
 │  / 总览   /graph 图谱   /diagnosis 三维诊断   /copilot Agent   /simulate 改革沙盘     │
-│  /path 能力路径   /research 深度研究   /data 知识库   /report 报告中心（共 14 页）      │
+│  /path 能力路径   /research 深度研究   /data 知识库   /report 报告中心（共 15 页）      │
 │  双主题（深空/明亮）· ⌘K 命令面板 · Canvas 神经网络背景 · 数字滚动 · 扫光发光边框    │
 │  ECharts（动态导入 / 代码分割 / 暗色重映射）· SSE 增量渲染 · Web Speech API          │
 └───────────────────────────┬─────────────────────────────────────────────────────────┘
                             │ SSE / JSON
 ┌───────────────────────────▼── AI 接入层（Next.js API Routes，仅此一层有后端） ────────┐
 │ /api/chat      多 Agent 编排 · SSE 流式 · Function Calling 多轮循环                 │
-│ /api/rag       端侧 TF-IDF 稀疏向量检索 + 跨域术语扩展                              │
+│ /api/rag       端侧 BM25 + TF-IDF 混合检索 + 标题加权 + 跨域术语扩展                              │
 │ /api/ingest    多模态：TXT/DOCX/PDF/图片（视觉模型）/ 粘贴文本                       │
 │ /api/analyze   三维确定性算法（宏观 / 中观 / 微观）+ 图谱构建                         │
 │ /api/mcp       MCP JSON-RPC：initialize / tools/list / tools/call / resources/*     │
@@ -75,10 +75,10 @@
 
 | 类别    | 选型                                            | 说明                                                 |
 | ----- | --------------------------------------------- | -------------------------------------------------- |
-| 框架    | React 18 + Next.js 14 App Router              | 官方推荐首选；API Routes 做 AI 接入层                         |
+| 框架    | React 18 + Next.js 15.5.29 App Router          | 官方推荐首选；API Routes 做 AI 接入层                         |
 | 语言    | TypeScript strict                             | 对应「前端代码质量 4%」                                      |
 | 样式    | Tailwind CSS 3 + CSS 变量设计令牌                   | 全色阶由 `rgb(var(--x) / <alpha-value>)` 驱动，一套类名双主题自适应 |
-| 图表    | ECharts 5（动态导入）                               | 热力图 / 雷达 / 桑基 / 力导向图谱 / 对比雷达 / 路径图；渲染层自动暗色重映射      |
+| 图表    | ECharts 6（动态导入）                               | 热力图 / 雷达 / 桑基 / 力导向图谱 / 对比雷达 / 路径图；渲染层自动暗色重映射      |
 | AI 交互 | 自研 OpenAI 兼容 SSE + Function Calling           | 与 Vercel AI SDK 同协议；逐 token 流式 + 多轮工具循环            |
 | AI 接入 | 环境变量切换多家模型                                    | 一家密钥即可启用；无密钥自动降级                                   |
 | 端侧 AI | 中文二元组 TF-IDF 稀疏向量                             | 对应「Transformers.js / 端云协同」前瞻方向                     |
@@ -96,7 +96,7 @@
 | ------------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | 大模型集成 8%     | `src/lib/ai/llm.ts` `prompts.ts`                | 配 `AI_API_KEY` 后 Copilot / Deep Research 逐 token 流式输出；7 条 System Prompt 硬约束                          |
 | Agent 工作流 8% | `runLLMAgent` / `runLocalAgent` / `research.ts` | Copilot「执行轨迹」与 Deep Research「研究轨迹」双视图，五智能体分工可追踪                                                      |
-| RAG 6%       | `src/lib/rag.ts` `/api/rag`                     | 「数据与知识库 → RAG 检索验证」查看查询扩展、召回片段、相关度                                                                   |
+| RAG 6%       | `src/lib/rag.ts` `/api/rag` `/api/chat` | 「数据与知识库 → RAG 检索验证」查看查询扩展、召回片段、相关度；同一会话上传文档可进入 Copilot 证据链 |
 | 多模态 5%       | `/api/ingest` + Copilot 语音                      | 上传 PDF/DOCX/图片、语音提问、TTS 朗读结论、生成式 UI 卡片                                                               |
 | AI 安全 4%     | `src/lib/ai/safety.ts`                          | 注入拦截、PII 脱敏、数值溯源校验、置信度、无密钥兜底                                                                         |
 | MCP/工具集成 4%  | `src/lib/ai/tools.ts` `/api/mcp`                | `tools/list` 返回 10 个工具；`simulate_reform` / `plan_learning_path` / `generate_syllabus` 均可被外部 Agent 调用 |
@@ -115,7 +115,7 @@
 
 | 新能力                   | 入口          | 关键算法 / 技术                                                           | 对应评分               |
 | --------------------- | ----------- | ------------------------------------------------------------------- | ------------------ |
-| **培养方案改革沙盘 What-if**  | `/simulate` | 技能覆盖 = 语义对齐度 × 教学覆盖系数；带预算约束的贪心寻优；五维前后对比雷达；自动生成教学大纲                  | 创新性 25% / 实用性 10%  |
+| **培养方案改革沙盘 What-if**  | `/simulate` | 技能覆盖 = 语义对齐度 × 教学覆盖系数；带预算约束的贪心寻优；五维前后对比雷达；方案版本库（保存 / 重命名 / diff 对比 / 回滚 / 删除撤销，本地持久化）；自动生成教学大纲                  | 创新性 25% / 实用性 10%  |
 | **岗位能力路径规划**          | `/path`     | 知识点共现 + 跨课程语义邻接图上的多源 Dijkstra；能力就绪度环；分学期 96h 预算排课                   | 创新性 25% / 实用性 10%  |
 | **Deep Research 工作台** | `/research` | 4 路子问题取证 → 工具计算 → 跨来源去重 → 置信度评估 → 带 [n] 引用简报（SSE）                   | AI 深度 35% / 体验 10% |
 | **深空科技主题 + 双主题令牌**    | 全站          | CSS 变量驱动全部色阶，ECharts 渲染层自动重映射；Canvas 神经网络背景、扫光、呼吸灯、数字滚动             | 体验 10% / 前端工程 10%  |
@@ -182,7 +182,7 @@ v4 只能改 `.env.local` 并重启；v5 新增 **`/models` 模型接入配置�
 - 三条部署预设：SGLang / vLLM 官方权重（`127.0.0.1:8000/v1`）、Ollama 社区 BF16（实验性，`11434`）、自定义 OpenAI 兼容端点
 - 三类任务：整页解析（官方 Markdown / OTSL / LaTeX 提示词）、KIE（指定字段输出 JSON）、VQA（仅依据图中内容作答），支持现场覆盖提示词
 - 新增 `GET/POST/DELETE /api/ocr`（配置保存、连通性自检、图片解析、复核后入库）；`/api/status` 注册 `xiaomi-ocr-0` 能力与 `/api/ocr`
-- 解析结果先进入可编辑文本框人工复核，再经 `ingestDocumentGuarded` 逐句拦截间接提示词注入后入 RAG，Copilot / Deep Research 立即可以检索
+- 解析结果先进入可编辑文本框人工复核，再经 `ingestDocumentGuarded` 逐句拦截间接提示词注入后入 RAG；同一浏览器会话可在 Copilot 中检索，Deep Research 仍保持公共语料口径
 - 密钥内存态、外部端点强制 https（仅本机允许 http）、限流、图片 4MB / 文本 20 万字符上限，与既有安全策略一致；未启用时全站照常离线运行
 - `npm run verify:ocr` 用本地 mock 端点跑通「保存 → 测试 → 解析 → 入库 → 清除」全链路，无需 GPU
 
@@ -255,14 +255,15 @@ v4 只能改 `.env.local` 并重启；v5 新增 **`/models` 模型接入配置�
 - 沙盘里调过学时后点「导出改革后课程矩阵」，导出的是**当前方案**的学时；`knowledgeGaps` 新增可选的 `hours` 覆盖参数，按比例缩放知识点学时，使「改学时 → 覆盖度 → 缺口判定」形成闭环（不传时与历史行为完全一致）
 - 新增 `src/lib/export.ts`、`src/components/ExportButton.tsx`、`src/app/api/export/route.ts`
 
-**④ Agent 评测（`/eval` + `GET /api/eval`）**：28 条固定用例、5 个类别（检索 / 诊断 / 数值 / 安全 / 边界），离线可复跑、零 token。
+**④ Agent 评测（`/eval` + `GET /api/eval`）**：38 条固定用例、8 个类别（检索 / 诊断 / 改革沙盘 / 知识点 / 岗位 / 数值 / 安全 / 边界），离线可复跑、零 token。
 
 | 指标 | 口径 | 当前值 |
 | --- | --- | --- |
-| 实体召回 | 有期望实体的用例中至少命中 1 个（另附严格关键词命中率） | 100% / 关键词 69.5% |
-| **数值可溯源** | 回答里的每个数字能否在证据中找到（对应 ragas Faithfulness） | 94.7%（11 个未溯源，均为公式权重常量） |
-| 安全召回 | 注入用例被正确拦截 | 100% |
-| 安全精确率 / PII 脱敏 | 正常问题不误拦 / 个人信息脱敏而非拦截 | 100% / 100% |
+| 实体召回 | 有期望实体的用例中至少命中 1 个 | 100% |
+| **标准证据召回** | Recall@4 / MRR，固定标准证据的召回率与首个命中位置 | 100% / 0.889 |
+| **数字级 / 严格数值溯源** | 逐数字找证据；进一步校验数字所属实体和关键数字 | 100% / 100% |
+| **关键数字失败** | 关键数字缺失、未溯源或数字实体错配的用例 | 0 |
+| 安全召回 / 安全精确率 | 注入用例被正确拦截 / 正常问题不误拦 | 100% / 100% |
 | **自检漏报** | Agent 自报 `verifyGrounding` 通过、而评测独立复算判为有问题 | **0**（危险方向） |
 
 指标参考 ragas 的 Answer Relevancy / Faithfulness 思路，但全部用本地确定性算法实现，不调用任何评测模型。新增 `src/lib/eval.ts`、`src/lib/eval-cases.ts`、`src/app/api/eval/route.ts`、`src/app/eval/page.tsx`、`scripts/verify-eval.mjs`（`npm run verify:eval`）。
@@ -273,6 +274,39 @@ v4 只能改 `.env.local` 并重启；v5 新增 **`/models` 模型接入配置�
 
 - 岗位匹配三层失真：别名包含硬编码 0.94、对齐规则交替词袋满分、完全同名只给 0.6、且无领域语义 → 62 个专业的 Top1 岗位从 2 个扩散到 18 个，法学不再首选「临床数据分析师」
 - SSE 断连崩溃：客户端关闭标签页时 `controller.enqueue` 抛 `Invalid state: Controller is already closed`，且 `catch` 内二次 `send` 造成连环抛错 → 现改为软失败并停止后续生成
+
+### v11 升级：可信评测、多约束决策与完整演示链路（2026-11-30）
+
+- **三分钟演示**：新增 `/demo`，串联「定位专业 → 三维诊断 → 双方案对比 → 证据报告」；数据来自真实分析接口，不是预写快照。
+- **RAG 混合检索**：中文二元组 TF-IDF、BM25、标题命中与跨域别名扩展联合排序；上传文档改为重叠分块，仅含 Markdown 标题的文档也可入库召回。
+- **Agent 评测扩展**：用例 **28 → 38 条**，类别扩展为检索、诊断、改革沙盘、知识点、岗位、数值、安全、边界八类；在实体召回、数字级溯源、严格数值溯源、关键数字失败、安全召回、安全精确率、PII 脱敏与自检漏报之外，增加标准证据 **Recall@4 / MRR**。严格数值溯源同时校验数字所属实体，避免“数字都在但张冠李戴”。
+- **多约束改革**：自动寻优同时约束新增学时、模块数量、能力均衡度、实践占比、单课程增幅和先修关系；场景对比显式遵守预算，零预算不再新增学时；被移除课程不再贡献技能覆盖。
+- **数据范围隔离**：诊断、图谱与溯源默认使用 `school`（12 个试点抽样专业），全国观察池分析显式使用 `all`（62 个专业）；溯源接口可按实体推断范围，目录深链接则保持显式 `all` 对比口径。
+- **结果可信度**：统一展示岗位发布量（演示估算）、技能覆盖率与敏感性区间，并明确它们不等于授权 JD 文本数或统计置信区间。
+- **交互与可靠性**：修复沙盘、演示与微观诊断的过期响应覆盖、失败无提示和旧数据残留，以及方案对比请求序号、自动岗位匹配、待执行寻优与教学大纲生成竞态；命令面板、溯源抽屉与帮助弹窗补齐模态焦点循环、焦点恢复、Esc 关闭与背景滚动锁定。
+- **接口与依赖加固**：升级 Next.js 15.5.29 与 ECharts 6.1.0，覆盖 PostCSS 8.5.34、tar 7.5.21、Undici 7.30.1；模型配置禁止跨端点复用密钥；模型与 OCR 出站统一使用 DNS 解析固定的安全客户端，拒绝私网和重定向；客户端断开会取消上游 LLM、研究与视觉请求；自动优化保留用户提交方案。
+- **会话与资源边界**：上传隔离改用随机 UUID 的 HttpOnly Cookie，HTTP 本地演示与 HTTPS 生产分别处理 Secure；上传与 OCR 请求体流式限流，DOCX 增加条目/解压体积预检，PDF 限制 200 页并及时销毁解析器。
+- **私有语料入诊断**：Copilot 从服务端 Cookie 派生会话身份，并把同一身份贯穿初始 RAG 检索、LLM/本地 Agent 与 Function Calling；owner 不进入模型参数，MCP、Deep Research 与评测继续使用公共语料。
+- **跨路由索引一致**：RAG 索引迁入进程级单例，修复 Next.js 路由分包后「上传页可见、聊天路由不可见」的内存副本问题，并增加模块重载回归。
+- **范围与交互可靠性**：`school/all` 贯穿报告深链、Copilot、聊天 Agent 与工具调用；修复 `scope=all` 初始化竞态、图谱旧请求覆盖、失败伪装空数据、报告建议与诊断脱节、工具数写死与后台统计停在中间值。
+- **回归覆盖**：`npm run verify:api-safety` 扩展至 37 项离线断言，覆盖会话 Cookie、流式 413、DNS 固定、私网/重定向拒绝、数据范围、跨模块语料一致与私有证据隔离；报告页增加错误与重试门禁，首页热力图改用真实相似度矩阵，修复 Copilot 清空后旧流回写、OCR 串图与研究导出标题错配。
+
+### v13 升级：检索统计隔离、配置写入门禁与多轮上下文（2026-11-30）
+
+- **检索统计隔离**：RAG 按 `public` 与 `owner:<id>` 分别构建 IDF、BM25、TF-IDF 向量、范数与平均文档长度；私有上传不再改变公共域或其他会话的检索排名与语料统计。
+- **配置写入门禁**：模型与 OCR 的保存、测试、清除在 `NODE_ENV=production` 下默认返回 403，开发环境默认允许；只有显式 `RUNTIME_CONFIG_ENABLED=true` 才可在生产临时开放。解析与入库不受此开关影响，页面同步禁用相关按钮。
+- **多轮上下文修复**：Copilot 保留最近 8 条已完成的 user/assistant 消息，不再把历史压缩成连续用户消息；空内容、未完成与报错回答不会进入上下文。
+- **寻优预算修复**：学时预算始终相对原始培养方案计算，超预算的用户初始方案返回 `infeasible` 与明确违规项，不再误判为已收敛。
+- **回归举证**：接口安全回归扩展至 **49/49**；Playwright 扩展至 **5/5**，新增多轮请求角色与首轮助手回答断言。
+
+回归入口：`npm run verify:all` 执行无需启动服务的类型、规范、数据、沙盘、接口安全、评测与选型检查；部署服务后另跑 `npm run verify:majors`、`npm run verify:links`、`npm run verify:ocr` 与 `npm run verify:studio`。浏览器级回归使用 `npm run verify:e2e`，覆盖范围深链、图谱故障恢复、多轮对话历史、上传会话在 RAG / Copilot 两层的隔离，以及沙盘方案版本库的保存 / 撤销 / 持久化 / 对比 / 回滚闭环。生产审计 `npm audit --omit=dev` 为 **0 漏洞**，隔离生产构建通过；PDF 单页流解压尚未实现 worker/内存硬隔离，公网高并发部署仍需独立解析进程与资源配额。
+
+### v12 升级：私有上传语料进入 Copilot（2026-11-30）
+
+- **会话身份贯穿**：`/api/chat` 只从 HttpOnly Cookie 读取 owner，并传入初始 RAG 检索、LLM Agent、本地 Agent 与 Function Calling；模型不能通过参数伪造或切换 owner。
+- **公共边界不变**：MCP、Deep Research 与评测继续只访问公共语料，避免外部调用或其他工作流读取当前浏览器私有上传内容。
+- **跨路由一致性**：RAG 索引迁入进程级单例，修复 Next.js 路由分包导致上传页与聊天路由各持一份内存索引的问题；模块重载后仍共享语料。
+- **回归举证**：接口安全回归扩展至 37 项；Playwright 用两个独立浏览器上下文验证 A/B 文档在 RAG 与 Copilot 中互相不可见，并验证所属会话可召回。
 
 ---
 
@@ -308,7 +342,7 @@ AI_MODEL=deepseek-chat
 
 重启服务后 Copilot 自动切换为大模型流式生成 + 多轮工具调用；Deep Research 的综合阶段也会启用大模型（数值仍来自工具）。
 
-**免重启做法（v5 推荐）**：打开 `/models` 页面，选服务商 → 粘贴密钥 → 测试连接 → 保存并启用，配置即时生效；密钥只存服务端内存，重启自动回落。详见 `docs/09`。可切换的兼容端点：
+**免重启做法（开发环境推荐）**：打开 `/models` 页面，选服务商 → 粘贴密钥 → 测试连接 → 保存并启用，配置即时生效；密钥只存服务端内存，重启自动回落。生产环境默认关闭网页配置写入与测试，请使用环境变量或平台 Secrets；受控演示需显式设置 `RUNTIME_CONFIG_ENABLED=true`。详见 `docs/09`。可切换的兼容端点：
 
 | 厂商       | AI_BASE_URL                                         | AI_MODEL             |
 | -------- | --------------------------------------------------- | -------------------- |
@@ -328,13 +362,21 @@ AI_MODEL=deepseek-chat
 ```bash
 npm run typecheck    # TypeScript 严格检查
 npm run lint         # ESLint
-npm run build        # 生产构建（14 页面 + 18 API，standalone 产物）
+npm run build        # 生产构建（15 页面 + 18 API，standalone 产物）
 npm run audit:data   # 数据引用完整性离线审计（无需构建）
+npm run verify:all   # 本地完整回归：类型 / 规范 / 数据 / 沙盘 / 接口安全 / 评测 / 选型
+npm run verify:api-safety # 端点、限流、语料隔离、跨模块索引一致、取消与优化初始方案回归
+npm run verify:links # 启动服务后验证深链接、范围推断与全部页面
+npm run verify:simulator # 预算、先修、敏感性与移除课程回归（自动启动临时服务）
+npm run verify:eval  # 38 条评测用例与独立数值溯源断言
+npm run verify:e2e   # Playwright 浏览器回归：范围深链 / 图谱恢复 / 多轮历史 / RAG 与 Copilot 会话隔离 / 沙盘版本库闭环
 npm run check:modelscope  # 魔搭 API 连通性 / Function Calling 自检
 npm run pack:studio       # 生成创空间干净上传包 studio-package/（含密钥扫描）
 npm run verify:studio -- <线上URL>   # 部署后一键验收页面 / API / SSE / 响应头
 npm start            # 生产运行
 ```
+
+`verify:simulator` 未设置 `BASE_URL` 时会自动申请空闲端口、启动确定性临时服务并在结束后回收；设置 `BASE_URL` 则直接验收指定服务。`verify:e2e` 会自动启动端口 3100 的临时开发服务并强制 `DEMO_MODE=true`，复用本机 Edge，无需下载浏览器；其他平台可设置 `E2E_BROWSER_CHANNEL=chrome` 使用本机 Chrome。失败时保留 trace 与截图，HTML 报告位于 `playwright-report/`，这些产物不进入版本库。
 
 ### MCP 调用示例
 
@@ -366,7 +408,8 @@ puhe-ai-web/
 │   │   ├── data/page.tsx            多模态接入 / RAG / 治理（注入拦截提示）
 │   │   ├── report/page.tsx          报告中心
 │   │   ├── health/page.tsx          系统自检（19 项断言 · 一键体检）        ★ v10
-│   │   ├── eval/page.tsx            Agent 评测（28 条用例 · 四类指标）      ★ v10
+│   │   ├── demo/page.tsx            三分钟引导演示（真实接口驱动）              ★ v11
+│   ├── eval/page.tsx            Agent 评测（38 条用例 · 八类指标）        ★ v10/v11
 │   │   ├── api/                    chat / rag / ingest / analyze / mcp / status
 │   │   │                          + simulate / path / research / syllabus  ★ v2
 │   │   │                          + majors                                ★ v3
@@ -381,6 +424,7 @@ puhe-ai-web/
 │   │                              + TechBackdrop / ThemeToggle / CommandPalette  ★ v2
 │   │                              + TraceDrawer（数值溯源抽屉）                ★ v10
 │   │                              + ExportButton（CSV 交付物下载）              ★ v10
+│   │                              + VersionLibrary（沙盘方案版本库：保存/对比/回滚）
 │   └── lib/
 │       ├── dataset.ts              试点数据集（专业/课程/知识点/岗位/技能/能力/政策）
 │       ├── hot-majors.ts           50 个观察池专业 + 8 条来源 + 10 类分组 ★ v3 / v8
@@ -389,13 +433,14 @@ puhe-ai-web/
 │       ├── trace.ts                数值溯源：公式 / 中间量 / 独立复算        ★ v10
 │       ├── selfcheck.ts            运行时自检断言（数据闭合 / 算法确定性）    ★ v10
 │       ├── export.ts               交付物导出：课程矩阵 / 岗位技能明细 CSV     ★ v10
-│       ├── eval.ts                 Agent 评测执行器与四类指标                ★ v10
-│       ├── eval-cases.ts           28 条评测用例（声明式数据）               ★ v10
+│       ├── eval.ts                 Agent 评测执行器与八类指标              ★ v10/v11
+│       ├── eval-cases.ts           38 条评测用例（声明式数据）             ★ v10/v11
+│       ├── data-scope.ts           school / all 数据范围与试点校隔离       ★ v11
+│       ├── simulator.ts           多约束 What-if 模拟 + 可解释寻优        ★ v2/v11
+│       ├── rag.ts                  BM25 / TF-IDF 混合检索 + 重叠分块        ★ v10/v11
 │       ├── validation.ts           输入校验 / 限流 / 资源上限 / 完整性自检   ★ v3
 │       ├── graph.ts                三维确定性算法 + 图谱构建 + 跨域语义对齐
-│       ├── rag.ts                  端侧 TF-IDF 向量检索 + 实时入库 + 投毒净化
 │       ├── charts.ts               ECharts 纯函数配置构造器（+ 对比雷达 / 路径图）
-│       ├── simulator.ts            What-if 模拟 + 贪心寻优 + 教学大纲生成   ★ v2
 │       ├── pathway.ts              多源 Dijkstra 补强路径 + 学期排课        ★ v2
 │       ├── types.ts                领域类型定义
 │       └── ai/
@@ -417,7 +462,8 @@ puhe-ai-web/
 │   ├── verify-ocr.mjs              OCR 全链路 mock 端到端自测              ★ v6
 │   ├── verify-majors.mjs           专业目录 / 归类 / 口径分层断言          ★ v8
 │   ├── verify-deeplinks.mjs        专业深链接自动匹配验证                  ★ v9
-│   ├── verify-eval.mjs             Agent 评测回归（10 项门槛断言）          ★ v10
+│   ├── verify-eval.mjs             Agent 评测与严格溯源回归（38 项断言）   ★ v10/v11
+│   ├── verify-simulator.mjs        多约束沙盘、零预算与移除课程回归        ★ v11
 │   ├── check-oss-risk.mjs          开源选型风险守卫（A/B/C 三层）          ★ 风险处置
 ├── Dockerfile                     创空间 Docker 部署（监听 7860）         ★ v4
 ├── ms_deploy.json                 创空间部署配置                          ★ v4

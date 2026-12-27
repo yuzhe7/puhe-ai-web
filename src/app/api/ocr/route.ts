@@ -17,9 +17,10 @@ import {
   getOcrConfig, ocrHealthCheck, ocrParse, ocrCatalog,
 } from '@/lib/ai/ocr';
 import type { OcrSettings } from '@/lib/ai/ocr';
+import { validateEndpointSecurity, runtimeConfigActionsEnabled } from '@/lib/ai/runtime-config';
 import { ingestDocumentGuarded, corpusStats } from '@/lib/rag';
 import {
-  LIMITS, safeString, checkRateLimit, clientIp, rateLimitResponse, serverError,
+  LIMITS, safeString, checkRateLimit, clientIp, requestOwner, ownerForRequest, ownerJson, readBodyBytesLimited, rateLimitResponse, serverError,
 } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -31,25 +32,22 @@ const MAX_BODY = 8 * 1024 * 1024;
 const ACTIONS = ['save', 'test', 'parse', 'ingest', 'clear'] as const;
 type Action = typeof ACTIONS[number];
 
-export async function GET() {
-  return Response.json({
+export async function GET(req: NextRequest) {
+  return ownerJson(req, {
     current: publicOcrSettings(),
     ...ocrCatalog(),
-    corpus: corpusStats(),
+    runtimeConfigEnabled: runtimeConfigActionsEnabled(),
+    corpus: corpusStats(requestOwner(req) || undefined),
   }, { headers: NO_STORE });
 }
 
 async function readBody(req: NextRequest): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; response: Response }> {
-  const declared = Number(req.headers.get('content-length') || 0);
-  if (Number.isFinite(declared) && declared > MAX_BODY) {
-    return { ok: false, response: Response.json({ error: '请求体超过 8MB 上限，请压缩图片后重试' }, { status: 413, headers: NO_STORE }) };
-  }
   try {
-    const text = await req.text();
-    if (text.length > MAX_BODY) {
+    const limited = await readBodyBytesLimited(req, MAX_BODY);
+    if (!limited.ok) {
       return { ok: false, response: Response.json({ error: '请求体超过 8MB 上限，请压缩图片后重试' }, { status: 413, headers: NO_STORE }) };
     }
-    const value = JSON.parse(text || '{}');
+    const value = JSON.parse(new TextDecoder().decode(limited.bytes) || '{}');
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return { ok: false, response: Response.json({ error: '请求体必须是 JSON 对象' }, { status: 400, headers: NO_STORE }) };
     }
@@ -67,6 +65,14 @@ function demoBlocked(): Response | null {
   );
 }
 
+function configWriteBlocked(action: Action): Response | null {
+  if (!['save', 'test', 'clear'].includes(action) || runtimeConfigActionsEnabled()) return null;
+  return Response.json(
+    { error: '生产环境已关闭网页 OCR 配置与连通性测试，请使用环境变量或平台 Secrets', code: 'RUNTIME_CONFIG_DISABLED' },
+    { status: 403, headers: NO_STORE },
+  );
+}
+
 function actionTarget(action: Action): string {
   if (action === 'parse') return 'ocr-parse';
   if (action === 'ingest') return 'ocr-ingest';
@@ -81,18 +87,23 @@ function actionLimit(action: Action): number {
 }
 
 export async function POST(req: NextRequest) {
+  const bodyLimit = checkRateLimit(`ocr-body:${clientIp(req.headers)}`, 60, 60_000);
+  if (!bodyLimit.ok) return rateLimitResponse(bodyLimit.retryAfter);
   const body = await readBody(req);
   if (!body.ok) return body.response;
   const rawAction = safeString(body.value.action, 20, 'parse');
   const action: Action = (ACTIONS as readonly string[]).includes(rawAction) ? rawAction as Action : 'parse';
+  const configBlocked = configWriteBlocked(action);
+  if (configBlocked) return configBlocked;
 
   const rl = checkRateLimit(`${actionTarget(action)}:${clientIp(req.headers)}`, actionLimit(action), 60_000);
   if (!rl.ok) return rateLimitResponse(rl.retryAfter);
+  const ownerId = ownerForRequest(req);
 
   try {
     if (action === 'clear') {
       clearRuntimeOcrSettings();
-      return Response.json({ ok: true, current: publicOcrSettings(), corpus: corpusStats() }, { headers: NO_STORE });
+      return ownerJson(req, { ok: true, current: publicOcrSettings(), corpus: corpusStats(ownerId) }, { headers: NO_STORE }, ownerId);
     }
     const blocked = demoBlocked();
     if (blocked) return blocked;
@@ -102,6 +113,8 @@ export async function POST(req: NextRequest) {
       if (!valid.ok || !valid.value) {
         return Response.json({ ok: false, error: valid.error || '配置校验失败' }, { status: 400, headers: NO_STORE });
       }
+      const endpointError = await validateEndpointSecurity(valid.value.baseUrl);
+      if (endpointError) return Response.json({ ok: false, error: endpointError }, { status: 400, headers: NO_STORE });
       setRuntimeOcrSettings(valid.value);
       return Response.json({ ok: true, current: publicOcrSettings() }, { headers: NO_STORE });
     }
@@ -121,7 +134,7 @@ export async function POST(req: NextRequest) {
         }
         target = valid.value;
       }
-      const result = await ocrHealthCheck(target);
+      const result = await ocrHealthCheck(target, req.signal);
       return Response.json(result, { headers: NO_STORE });
     }
 
@@ -140,6 +153,7 @@ export async function POST(req: NextRequest) {
           fields: safeString(body.value.fields, 500),
           question: safeString(body.value.question, 500),
           customPrompt: safeString(body.value.customPrompt, 2000),
+          signal: req.signal,
         });
         return Response.json({ ok: true, ...result }, { headers: NO_STORE });
       } catch (e) {
@@ -155,22 +169,26 @@ export async function POST(req: NextRequest) {
       return Response.json({ ok: false, error: '可入库文本至少需要 10 个字符' }, { status: 400, headers: NO_STORE });
     }
     const title = safeString(body.value.title, LIMITS.TITLE, 'Xiaomi-OCR-0 解析文档');
-    const audit = ingestDocumentGuarded(title, text);
-    return Response.json({
+    const audit = ingestDocumentGuarded(title, text, '用户上传', ownerId);
+    return ownerJson(req, {
       ok: true, title, chars: text.length,
-      chunks: audit.accepted, blockedSentences: audit.rejected, stats: corpusStats(),
-    }, { headers: NO_STORE });
+      chunks: audit.accepted, blockedSentences: audit.rejected, stats: corpusStats(ownerId),
+    }, { headers: NO_STORE }, ownerId);
   } catch (e) {
     return serverError('ocr', e);
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!runtimeConfigActionsEnabled()) {
+    return Response.json({ error: '生产环境已关闭网页 OCR 配置写入，请使用环境变量或平台 Secrets', code: 'RUNTIME_CONFIG_DISABLED' }, { status: 403, headers: NO_STORE });
+  }
   const rl = checkRateLimit(`ocr-config:${clientIp(req.headers)}`, 10, 60_000);
   if (!rl.ok) return rateLimitResponse(rl.retryAfter);
   try {
     clearRuntimeOcrSettings();
-    return Response.json({ ok: true, current: publicOcrSettings(), corpus: corpusStats() }, { headers: NO_STORE });
+    const ownerId = ownerForRequest(req);
+    return ownerJson(req, { ok: true, current: publicOcrSettings(), corpus: corpusStats(ownerId) }, { headers: NO_STORE }, ownerId);
   } catch (e) {
     return serverError('ocr-clear', e);
   }

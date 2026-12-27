@@ -9,8 +9,11 @@ export default function ThemeToggle({ compact = false }: { compact?: boolean }) 
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setDark(document.documentElement.dataset.theme !== 'light');
+    const sync = () => setDark(document.documentElement.dataset.theme !== 'light');
+    sync();
     setMounted(true);
+    window.addEventListener('puhe-theme-change', sync);
+    return () => window.removeEventListener('puhe-theme-change', sync);
   }, []);
 
   const toggle = () => {

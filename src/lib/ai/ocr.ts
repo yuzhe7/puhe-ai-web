@@ -27,6 +27,8 @@
  * ingestDocumentGuarded 的间接提示词注入拦截。
  */
 import { maskToken } from './providers';
+import { validateEndpointSecurity } from './runtime-config';
+import { secureFetch } from '../secure-fetch';
 import { LIMITS } from '../validation';
 
 export type OcrTask = 'parse' | 'kie' | 'vqa';
@@ -132,6 +134,7 @@ export const OCR_SECURITY = [
   '本地网关可留空密钥；外部端点必须使用 https，仅 localhost / 127.0.0.1 允许 http（SSRF 防护）',
   '图片上限 4MB，文本上限 20 万字符；配置 / 测试 / 解析 / 入库均单独限流',
   '上游响应体与异常原文不回传浏览器，只给出分类后的错误提示',
+  '生产环境默认关闭网页配置写入与连通性测试；仅显式设置 RUNTIME_CONFIG_ENABLED=true 时允许临时覆盖',
 ];
 
 /* ------------------------------------------------------------ 运行时配置 */
@@ -331,6 +334,7 @@ export interface OcrParseOptions {
   question?: string;
   customPrompt?: string;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface OcrResult {
@@ -373,6 +377,8 @@ function ocrHeaders(apiKey: string): Record<string, string> {
 export async function ocrParse(dataUrl: string, opts: OcrParseOptions = {}): Promise<OcrResult> {
   const cfg = getOcrConfig();
   if (!cfg) throw new Error('尚未启用 Xiaomi-OCR-0：请先在「OCR 文档解析」页配置并保存本地推理端点');
+  const endpointError = await validateEndpointSecurity(cfg.baseUrl);
+  if (endpointError) throw new Error(endpointError);
   if (!DATA_URL.test(dataUrl) || dataUrl.length > MAX_DATA_URL_CHARS) {
     throw new Error('图片不合法：仅支持 PNG/JPG/WebP/GIF/BMP 的 base64 编码，且不超过 4MB');
   }
@@ -382,7 +388,7 @@ export async function ocrParse(dataUrl: string, opts: OcrParseOptions = {}): Pro
   const started = Date.now();
   let res: Response;
   try {
-    res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+    res = await secureFetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: ocrHeaders(cfg.apiKey),
       body: JSON.stringify({
@@ -398,7 +404,8 @@ export async function ocrParse(dataUrl: string, opts: OcrParseOptions = {}): Pro
         max_tokens: 4096,
         stream: false,
       }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
+      signal: AbortSignal.any([AbortSignal.timeout(opts.timeoutMs ?? 120_000), ...(opts.signal ? [opts.signal] : [])]),
+      redirect: 'error',
       cache: 'no-store',
     });
   } catch (e) {
@@ -450,12 +457,14 @@ export interface OcrHealthResult {
  * 先探测 GET /models（不消耗推理），端点未实现时回落一条极短 chat 请求。
  * 只验证「地址可达 + 鉴权通过 + 模型名被接受」，是否支持图片以真实解析为准。
  */
-export async function ocrHealthCheck(target: Omit<OcrSettings, 'updatedAt'>): Promise<OcrHealthResult> {
+export async function ocrHealthCheck(target: Omit<OcrSettings, 'updatedAt'>, signal?: AbortSignal): Promise<OcrHealthResult> {
+  const endpointError = await validateEndpointSecurity(target.baseUrl);
+  if (endpointError) return { ok: false, latencyMs: 0, model: target.model, error: endpointError };
   const baseUrl = target.baseUrl.replace(/\/+$/, '');
   const headers = ocrHeaders(target.apiKey);
   const started = Date.now();
   try {
-    const r = await fetch(`${baseUrl}/models`, { headers, signal: AbortSignal.timeout(10_000), cache: 'no-store' });
+    const r = await secureFetch(`${baseUrl}/models`, { headers, signal: AbortSignal.any([AbortSignal.timeout(10_000), ...(signal ? [signal] : [])]), redirect: 'error', cache: 'no-store' });
     if (r.ok) {
       const data = await r.json() as { data?: { id?: string }[] };
       const served = (data.data || []).map((m) => m.id || '').filter(Boolean).slice(0, 20);
@@ -477,7 +486,7 @@ export async function ocrHealthCheck(target: Omit<OcrSettings, 'updatedAt'>): Pr
   } catch { /* 回落到 chat 探测 */ }
 
   try {
-    const r = await fetch(`${baseUrl}/chat/completions`, {
+    const r = await secureFetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -487,7 +496,8 @@ export async function ocrHealthCheck(target: Omit<OcrSettings, 'updatedAt'>): Pr
         max_tokens: 8,
         stream: false,
       }),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]),
+      redirect: 'error',
       cache: 'no-store',
     });
     const latencyMs = Date.now() - started;

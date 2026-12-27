@@ -128,6 +128,7 @@ export function sankeyOption(
 }
 
 export function graphOption(payload: GraphPayload, curLayer: string): EChartsOption {
+  const labelIds=new Set([...payload.nodes].sort((a,b)=>b.symbolSize-a.symbolSize).slice(0,12).map(n=>n.id));
   return {
     textStyle: { fontFamily: FONT },
     tooltip: tooltip({
@@ -141,7 +142,7 @@ export function graphOption(payload: GraphPayload, curLayer: string): EChartsOpt
     legend: [{ bottom: 0, data: payload.categories.map((c) => c.name), textStyle: { color: MUTED, fontSize: 10 }, itemWidth: 12, itemHeight: 8 }],
     animationDuration: 800, animationEasingUpdate: 'quinticInOut',
     series: [{
-      type: 'graph', layout: 'force', roam: true, draggable: true,
+      type: 'graph', layout: 'force', roam: true, draggable: true, zoom: payload.nodes.length>100?0.68:0.92,
       categories: payload.categories.map((c) => ({ name: c.name, itemStyle: { color: c.color } })),
       data: payload.nodes.map((n) => ({
         id: n.id, name: n.name, category: n.category, value: n.value,
@@ -152,7 +153,7 @@ export function graphOption(payload: GraphPayload, curLayer: string): EChartsOpt
           shadowBlur: n.side === 'demand' ? 8 : 4,
           shadowColor: n.side === 'demand' ? 'rgba(232,132,60,.32)' : 'rgba(52,97,244,.28)',
         },
-        label: { show: n.symbolSize >= 18, position: 'right', fontSize: 9.5, color: TEXT, formatter: (p: { name: string }) => p.name.length > 12 ? `${p.name.slice(0, 11)}…` : p.name },
+        label: { show: labelIds.has(n.id), position: 'right', fontSize: 11, color: TEXT, formatter: (p: { name: string }) => p.name.length > 12 ? `${p.name.slice(0, 11)}…` : p.name },
       })),
       links: payload.links.map((l) => ({
         source: l.source, target: l.target, value: l.weight, relation: l.relation,
@@ -163,8 +164,9 @@ export function graphOption(payload: GraphPayload, curLayer: string): EChartsOpt
           curveness: l.relation.includes('对齐') || l.relation.includes('匹配') ? 0.16 : 0.04,
         },
       })),
+      labelLayout: { hideOverlap: true },
       force: { repulsion: curLayer === 'macro' ? 130 : 90, gravity: 0.08, edgeLength: [45, 130], friction: 0.12, layoutAnimation: true },
-      emphasis: { focus: 'adjacency', lineStyle: { width: 3, opacity: 0.9 } },
+      emphasis: { focus: 'adjacency', label:{show:true}, lineStyle: { width: 3, opacity: 0.9 } },
       lineStyle: { color: 'source', opacity: 0.3 },
     }],
   };
@@ -214,7 +216,7 @@ export function pathGraphOption(g: {
         label: { show: true, position: 'right', fontSize: 9.5, color: TEXT, formatter: (p: { name: string }) => p.name.length > 10 ? `${p.name.slice(0, 9)}…` : p.name },
       })),
       links: g.links.map((l) => ({ source: l.source, target: l.target, relation: l.relation, lineStyle: { color: l.relation === '技能对齐' ? '#e8843c' : 'source', width: 1.2, opacity: .5, curveness: .1 } })),
-      force: { repulsion: 120, gravity: .1, edgeLength: [60, 150], friction: .14 },
+      bottom:42,zoom:.82,labelLayout:{hideOverlap:true},force: { repulsion: 120, gravity: .1, edgeLength: [60, 150], friction: .14 },
       emphasis: { focus: 'adjacency', lineStyle: { width: 3, opacity: .9 } },
     }],
   };

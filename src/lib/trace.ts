@@ -10,7 +10,9 @@
  *  - 复算与正式计算走同一批底层函数，但由本模块独立拼装，能发现拼装逻辑漂移；
  *  - 输出结构统一，前端一个抽屉组件即可渲染三类溯源。
  */
-import { majors, courses, knowledgePoints, jobs, skills } from './dataset';
+import { courses, knowledgePoints, jobs, skills } from './dataset';
+import { coursesInScope, majorsInScope, scopeLabel } from './data-scope';
+import type { DataScope } from './data-scope';
 import {
   alignScore,
   crossSideMatch,
@@ -45,6 +47,8 @@ export interface TraceTable {
 }
 
 export interface TracePayload {
+  scope: DataScope;
+  scopeLabel: string;
   kind: TraceKind;
   title: string;
   subtitle: string;
@@ -73,8 +77,8 @@ function knowledgeSetOf(names: string[]): Set<string> {
 
 /* ------------------------------------------------------------------ 专业 × 岗位 */
 
-export function matchTrace(majorName: string, jobTitle: string): TracePayload | null {
-  const m = majors.find((x) => x.name === majorName);
+export function matchTrace(majorName: string, jobTitle: string, scope: DataScope = 'all'): TracePayload | null {
+  const m = majorsInScope(scope).find((x) => x.name === majorName);
   const j = jobs.find((x) => x.title === jobTitle);
   if (!m || !j) return null;
 
@@ -113,6 +117,7 @@ export function matchTrace(majorName: string, jobTitle: string): TracePayload | 
   };
 
   return {
+    scope, scopeLabel: scopeLabel(scope),
     kind: 'match',
     title: `${m.name} × ${j.title}`,
     subtitle: `行业：${j.industry} · 在招 ${j.count} · 薪资 ${j.salary} · 专业课程 ${m.courses.length} 门 / 知识点 ${kps.length} 个`,
@@ -144,9 +149,10 @@ export function matchTrace(majorName: string, jobTitle: string): TracePayload | 
 
 /* ------------------------------------------------------------------ 专业 × 专业 */
 
-export function similarityTrace(aName: string, bName: string): TracePayload | null {
-  const A = majors.find((x) => x.name === aName);
-  const B = majors.find((x) => x.name === bName);
+export function similarityTrace(aName: string, bName: string, scope: DataScope = 'all'): TracePayload | null {
+  const scopedMajors = majorsInScope(scope);
+  const A = scopedMajors.find((x) => x.name === aName);
+  const B = scopedMajors.find((x) => x.name === bName);
   if (!A || !B) return null;
 
   const courseA = new Set(A.courses);
@@ -163,7 +169,7 @@ export function similarityTrace(aName: string, bName: string): TracePayload | nu
   const K = knowledgeOverlap(A.courses, B.courses);
   const G = topologySimilarity(A.courses, B.courses);
   const score = 0.3 * J + 0.4 * K + 0.3 * G;
-  const official = pairSimilarity(A.name, B.name);
+  const official = pairSimilarity(A.name, B.name, scope);
 
   const table: TraceTable = {
     head: ['维度', '计算口径', '中间量', '分值', '权重'],
@@ -175,6 +181,7 @@ export function similarityTrace(aName: string, bName: string): TracePayload | nu
   };
 
   return {
+    scope, scopeLabel: scopeLabel(scope),
     kind: 'similarity',
     title: `${A.name} ↔ ${B.name}`,
     subtitle: `课程 ${A.courses.length} / ${B.courses.length} 门 · 知识点 ${kpA.size} / ${kpB.size} 个`,
@@ -205,10 +212,10 @@ export function similarityTrace(aName: string, bName: string): TracePayload | nu
 
 /* ------------------------------------------------------------------ 课程 × 缺口 */
 
-export function gapTrace(courseName: string): TracePayload | null {
-  const course = courses.find((c) => c.name === courseName);
+export function gapTrace(courseName: string, scope: DataScope = 'all'): TracePayload | null {
+  const course = coursesInScope(scope).find((c) => c.name === courseName);
   if (!course) return null;
-  const items = knowledgeGaps(courseName);
+  const items = knowledgeGaps(courseName, { scope });
   const avgDemand = items.length ? items.reduce((acc, i) => acc + i.demand, 0) / items.length : 0;
 
   const table: TraceTable = {
@@ -222,6 +229,7 @@ export function gapTrace(courseName: string): TracePayload | null {
   };
 
   return {
+    scope, scopeLabel: scopeLabel(scope),
     kind: 'gap',
     title: `《${courseName}》知识点缺口`,
     subtitle: `${course.category} · ${course.credits} 学分 / ${course.hours} 学时 · ${course.knowledgePoints.length} 个知识点`,
@@ -239,9 +247,9 @@ export function gapTrace(courseName: string): TracePayload | null {
   };
 }
 
-export function buildTrace(kind: TraceKind, a: string, b?: string): TracePayload | null {
-  if (kind === 'match') return matchTrace(a, b || '');
-  if (kind === 'similarity') return similarityTrace(a, b || '');
-  if (kind === 'gap') return gapTrace(a);
+export function buildTrace(kind: TraceKind, a: string, b?: string, scope: DataScope = 'all'): TracePayload | null {
+  if (kind === 'match') return matchTrace(a, b || '', scope);
+  if (kind === 'similarity') return similarityTrace(a, b || '', scope);
+  if (kind === 'gap') return gapTrace(a, scope);
   return null;
 }

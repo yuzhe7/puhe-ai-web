@@ -24,11 +24,16 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 /** 覆盖不同学科大类，含 v8 新增法学专业与截图中的低空技术与工程 */
 const SAMPLES = ['低空技术与工程', '知识产权', '计算机科学与技术', '临床医学', '电气工程及其自动化'];
-const PAGES = ['/', '/graph', '/diagnosis', '/copilot', '/simulate', '/path', '/research', '/data', '/report', '/majors', '/models', '/ocr'];
+const PAGES = ['/', '/graph', '/diagnosis', '/copilot', '/simulate', '/path', '/research', '/data', '/report', '/majors', '/models', '/ocr', '/demo', '/eval'];
 
 let simRows;
 try {
-  simRows = (await post('/api/analyze', { kind: 'similarity' })).rows || [];
+  // 目录卡片的 topRisk 来自全量目录，深链接对比必须显式保持 all 口径。
+  const allAnalysis = await post('/api/analyze', { kind: 'similarity', scope: 'all' });
+  simRows = allAnalysis.rows || [];
+  const schoolAnalysis = await post('/api/analyze', { kind: 'similarity' });
+  check('diagnostic default is school scope', schoolAnalysis.scope === 'school' && schoolAnalysis.rows.length === 78 && schoolAnalysis.majors.length === 12, `${schoolAnalysis.scope}/${schoolAnalysis.rows?.length}`);
+  check('deep-link matrix explicitly keeps all scope', allAnalysis.scope === 'all' && simRows.length === 1953 && allAnalysis.majors.length === 62, `${allAnalysis.scope}/${simRows.length}`);
 } catch (e) {
   console.error('SERVICE_UNAVAILABLE', e.message);
   process.exit(2);
@@ -75,6 +80,19 @@ for (const major of SAMPLES) {
 
   const pairExists = simRows.some((r) => (r.a === major && r.b === compare) || (r.b === major && r.a === compare));
   check(`comparison pair exists in similarity matrix: ${major}`, pairExists, `${major} <-> ${compare}`);
+
+  const tracePath = '/api/trace?kind=similarity&a=' + enc(major) + '&b=' + enc(compare) + '&scope=all';
+  const trace = await get(tracePath);
+  check(`all-scope trace recomputes deep-link pair: ${major}`, trace.scope === 'all' && trace.recompute?.ok, trace.recompute?.note || trace.scope);
+  const inferredTrace = await get(tracePath.replace('&scope=all', ''));
+  check(`trace infers entity scope: ${major}`, inferredTrace.scope === (row.scope === '观察池' ? 'all' : 'school') && inferredTrace.recompute?.ok, inferredTrace.scope);
+  const scopedTrace = await fetch(BASE + tracePath.replace('scope=all', 'scope=school'));
+  if (row.scope === '观察池') {
+    check(`school scope blocks observation trace: ${major}`, scopedTrace.status === 404, scopedTrace.status);
+  } else {
+    const payload = await scopedTrace.json();
+    check(`school scope traces pilot deep link: ${major}`, scopedTrace.ok && payload.scope === 'school' && payload.recompute?.ok, scopedTrace.status);
+  }
 }
 
 const majorsPage = read('src/app/majors/page.tsx');
@@ -96,7 +114,7 @@ let bad = 0;
 for (const p of PAGES) {
   try { if ((await fetch(BASE + p)).status !== 200) bad++; } catch { bad++; }
 }
-check('12 pages return 200', bad === 0, `non200=${bad}`);
+check('14 pages return 200', bad === 0, `non200=${bad}`);
 
 const passed = results.filter((r) => r.pass).length;
 results.filter((r) => !r.pass).forEach((r) => console.log(`  FAIL ${r.name} (${r.detail})`));
