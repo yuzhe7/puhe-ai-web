@@ -118,9 +118,29 @@ interface Bucket { hits: number[] }
 const buckets = new Map<string, Bucket>();
 let lastPrune = Date.now();
 
+/** 仅字符集校验过的 IP 文本才可作为限流键，避免伪造任意字符串污染桶 */
+function validIpToken(value: string): string | null {
+  const s = value.trim().slice(0, 64);
+  return /^[0-9a-fA-F:.]+$/.test(s) ? s : null;
+}
+
+/**
+ * 限流/审计用客户端标识。默认不信任任何代理头（防止伪造 X-Forwarded-For 绕过限流），
+ * 仅在部署于可信反向代理之后并显式设置 TRUST_PROXY=1 时采信代理头：
+ * 优先取反代覆盖写入的 x-real-ip，其次取 x-forwarded-for 最右侧（可信反代追加的真实对端地址）。
+ */
 export function clientIp(headers: Headers): string {
-  const fwd = headers.get('x-forwarded-for');
-  return (fwd ? fwd.split(',')[0] : headers.get('x-real-ip') || 'local').trim().slice(0, 64);
+  if (/^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '')) {
+    const real = headers.get('x-real-ip');
+    const fromReal = real ? validIpToken(real) : null;
+    if (fromReal) return fromReal;
+    const fwd = headers.get('x-forwarded-for');
+    if (fwd) {
+      const parts = fwd.split(',').map((p) => validIpToken(p)).filter((p): p is string => Boolean(p));
+      if (parts.length) return parts[parts.length - 1];
+    }
+  }
+  return 'local';
 }
 
 /**
