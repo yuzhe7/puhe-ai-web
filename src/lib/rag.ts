@@ -48,8 +48,8 @@ function addToIndex(v: Map<string, number>, c: RagChunk) {
   });
 }
 
-function buildIndex() {
-  corpus = buildRagCorpus();
+function buildIndex(base?: RagChunk[]) {
+  corpus = base || buildRagCorpus();
   postings = new Map();
   docNorms = [];
   docDerived = [];
@@ -154,12 +154,10 @@ export function ingestDocument(title: string, text: string, sourceType: RagChunk
   const remaining = Math.max(0, CORPUS_LIMIT - corpus!.length);
   if (!remaining) return 0;
   const accepted = chunks.slice(0, remaining);
-  // 增量更新 IDF（简化：复用既有 IDF，新词按默认值参与计算）
-  accepted.forEach((c) => {
-    const v = vectorize(`${c.title} ${c.text}`);
-    corpus!.push(c);
-    addToIndex(v, c);
-  });
+  if (!accepted.length) return 0;
+  // 语料数变化后全量重算 IDF 与全部文档的 TF-IDF 权重/范数，
+  // 避免沿用旧 IDF 导致新旧文档权重口径不一致、检索排序随入库漂移。
+  buildIndex(corpus!.concat(accepted));
   return accepted.length;
 }
 
