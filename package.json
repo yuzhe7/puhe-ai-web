@@ -16,28 +16,20 @@
     "verify:ocr": "node scripts/verify-ocr.mjs",
     "verify:majors": "node scripts/verify-majors.mjs",
     "verify:links": "node scripts/verify-deeplinks.mjs",
-    "verify:simulator": "node scripts/verify-simulator.mjs",
-    "verify:api-safety": "node scripts/verify-api-safety.mjs",
-    "verify:e2e": "playwright test",
-    "verify:eval": "node scripts/verify-eval.mjs",
-    "verify:all": "npm run typecheck && npm run lint && npm run audit:data && npm run verify:simulator && npm run verify:api-safety && npm run verify:eval && npm run verify:oss",
     "verify:oss": "node scripts/check-oss-risk.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "echarts": "6.1.0",
-    "jszip": "^3.10.2",
+    "echarts": "^6.1.0",
     "lucide-react": "^0.468.0",
     "mammoth": "^1.9.0",
     "next": "15.5.29",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "undici": "7.30.1",
     "unpdf": "^0.12.1",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
     "@types/node": "^20.17.10",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
@@ -47,14 +39,6 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.16",
     "typescript": "^5.7.2"
-  },
-  "overrides": {
-    "next": {
-      "postcss": "8.5.34"
-    },
-    "@mapbox/node-pre-gyp": {
-      "tar": "7.5.21"
-    }
   },
   "engines": {
     "node": ">=18.18.0"

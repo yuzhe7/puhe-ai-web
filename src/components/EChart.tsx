@@ -49,19 +49,30 @@ function themed(option: EChartsOption, dark: boolean): EChartsOption {
   return remap(option) as EChartsOption;
 }
 
+type ChartInstance = {
+  setOption: (o: EChartsOption, replace?: boolean) => void;
+  resize: () => void;
+  dispose: () => void;
+  on: (e: string, cb: (p: unknown) => void) => void;
+};
+
 /**
  * ECharts 按需动态加载封装：
- * - 图表库不进入首屏 bundle（代码分割 / 懒加载，对应「前端性能优化」）
+ * - 图表库不进入首屏 bundle，且仅打包项目用到的 7 种系列与组件
  * - 统一 ResizeObserver 自适应，避免路由切换后图表尺寸失真
  * - 主题切换时重绘，保证深色模式下坐标文字 / 网格 / tooltip 可读
+ * - 用 ref 记录最新 option，避免挂载时 init/update 双 effect 重复 setOption，也避免异步加载期间 prop 更新丢失
  */
 export default function EChart({ option, height = 320, className = '', onEvent }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<{ setOption: (o: EChartsOption, replace?: boolean) => void; resize: () => void; dispose: () => void; on: (e: string, cb: (p: unknown) => void) => void } | null>(null);
+  const chartRef = useRef<ChartInstance | null>(null);
+  const renderedRef = useRef<{ option: EChartsOption; dark: boolean } | null>(null);
   const handlerRef = useRef(onEvent);
   handlerRef.current = onEvent;
   const [dark, setDark] = useState(false);
   const [failed, setFailed] = useState(false);
+  const latestRef = useRef({ option, dark });
+  latestRef.current = { option, dark };
 
   useEffect(() => {
     const sync = () => setDark(document.documentElement.dataset.theme !== 'light');
@@ -75,11 +86,13 @@ export default function EChart({ option, height = 320, className = '', onEvent }
     let ro: ResizeObserver | null = null;
     (async () => {
       try {
-        const echarts = await import('echarts');
+        const { echarts } = await import('@/lib/echarts-core');
         if (disposed || !ref.current) return;
         const instance = echarts.init(ref.current, undefined, { renderer: 'canvas' });
-        chartRef.current = instance as unknown as typeof chartRef.current;
-        instance.setOption(themed(option, document.documentElement.dataset.theme !== 'light'), true);
+        chartRef.current = instance as unknown as ChartInstance;
+        const current = latestRef.current;
+        instance.setOption(themed(current.option, current.dark), true);
+        renderedRef.current = { option: current.option, dark: current.dark };
         instance.on('click', (p) => handlerRef.current?.(p));
         ro = new ResizeObserver(() => instance.resize());
         ro.observe(ref.current);
@@ -94,12 +107,16 @@ export default function EChart({ option, height = 320, className = '', onEvent }
       ro?.disconnect();
       chartRef.current?.dispose();
       chartRef.current = null;
+      renderedRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption(themed(option, dark), true);
+    if (!chartRef.current) return;
+    const last = renderedRef.current;
+    if (last && last.option === option && last.dark === dark) return;
+    chartRef.current.setOption(themed(option, dark), true);
+    renderedRef.current = { option, dark };
   }, [option, dark]);
 
   return (

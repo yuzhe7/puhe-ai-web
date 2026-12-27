@@ -16,14 +16,11 @@ const readSrc = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
 const results = [];
 const check = (name, pass, detail = '') => results.push({ name, pass: Boolean(pass), detail: String(detail) });
 
-async function get(path, init) {
-  const r = await fetch(BASE + path, { headers: { accept: 'application/json' }, ...init });
+async function get(path) {
+  const r = await fetch(BASE + path, { headers: { accept: 'application/json' } });
   if (!r.ok) throw new Error(`${path} -> HTTP ${r.status}`);
   return r.json();
 }
-const post = (path, body) => get(path, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
 
 /** 8 个新增法学类专业：名称与代码逐条核对教育部本科专业目录法学类 0301 */
 const NEW_LAW = [
@@ -66,43 +63,6 @@ check('moeLaw source registered', catalog.sources.some((x) => x.id === 'moeLaw')
 check('catalog tag registered', catalog.tagStats.some((x) => x.name === '目录补录'), catalog.tagStats.length);
 check('scope split 12 pilot / 50 observe', scopes['试点校'] === 12 && scopes['观察池'] === 50, JSON.stringify(scopes));
 check('all 9 law majors are observe scope', lawRows.every((r) => r.scope === '观察池'), lawRows.length);
-check('catalog defaults to all scope', catalog.scope === 'all' && catalog.total === 62, catalog.scope);
-check('school stats expose school / observation pool', s.schoolStats?.school === 12 && s.schoolStats?.observationPool === 50 && s.schoolStats?.total === 62, JSON.stringify(s.schoolStats));
-
-const brief = await get('/api/majors?brief=1');
-check('brief keeps all 62 majors and school stats', brief.majors.length === 62 && brief.schoolStats?.school === 12 && brief.schoolStats?.observationPool === 50, `${brief.majors?.length}/${JSON.stringify(brief.schoolStats)}`);
-
-const schoolAnalysis = await post('/api/analyze', { kind: 'similarity' });
-const allAnalysis = await post('/api/analyze', { kind: 'similarity', scope: 'all' });
-const sourceByName = new Map(catalog.rows.map((r) => [r.name, r.sourceId]));
-check('analyze defaults to school scope', schoolAnalysis.scope === 'school' && schoolAnalysis.rows.length === 78 && schoolAnalysis.majors.length === 12, `${schoolAnalysis.scope}/${schoolAnalysis.rows?.length}/${schoolAnalysis.majors?.length}`);
-check('school similarity excludes observation pool', schoolAnalysis.rows.every((r) => sourceByName.get(r.a) === 'pilot' && sourceByName.get(r.b) === 'pilot'), schoolAnalysis.rows?.length);
-check('analyze all keeps full matrix', allAnalysis.scope === 'all' && allAnalysis.rows.length === 1953 && allAnalysis.majors.length === 62, `${allAnalysis.scope}/${allAnalysis.rows?.length}/${allAnalysis.majors?.length}`);
-const invalidScope = await post('/api/analyze', { kind: 'similarity', scope: 'NOPE' });
-check('invalid scope falls back to school', invalidScope.scope === 'school' && invalidScope.rows.length === 78, invalidScope.scope);
-
-const schoolGraph = await post('/api/analyze', { kind: 'graph', layer: 'macro', sides: ['supply'] });
-const allGraph = await post('/api/analyze', { kind: 'graph', layer: 'macro', sides: ['supply'], scope: 'all' });
-const schoolCourseNames = new Set(catalog.rows.filter((r) => r.sourceId === 'pilot').flatMap((r) => r.courses));
-const graphMajorNodes = (g) => g.graph.nodes.filter((n) => n.id.startsWith('m:'));
-const graphCourseNodes = (g) => g.graph.nodes.filter((n) => n.id.startsWith('c:'));
-check('graph defaults to 12 school majors', schoolGraph.scope === 'school' && graphMajorNodes(schoolGraph).length === 12, graphMajorNodes(schoolGraph).length);
-check('school graph contains only school courses', graphCourseNodes(schoolGraph).every((n) => schoolCourseNames.has(n.name)), graphCourseNodes(schoolGraph).length);
-check('graph all contains 62 majors', allGraph.scope === 'all' && graphMajorNodes(allGraph).length === 62, graphMajorNodes(allGraph).length);
-
-const schoolGap = await post('/api/analyze', { kind: 'gap', course: '知识产权法实务' });
-const allGap = await post('/api/analyze', { kind: 'gap', course: '知识产权法实务', scope: 'all' });
-check('school gap rejects observation-only course by safe fallback', schoolGap.scope === 'school' && schoolGap.course === '数据结构' && schoolGap.rows.length > 0, schoolGap.course);
-check('all gap analyzes observation course', allGap.scope === 'all' && allGap.course === '知识产权法实务' && allGap.rows.length > 0, allGap.course);
-
-const schoolTrace = await get('/api/trace?kind=similarity&a=' + encodeURIComponent('计算机科学与技术') + '&b=' + encodeURIComponent('软件工程') + '&scope=school');
-const blockedTrace = await fetch(BASE + '/api/trace?kind=similarity&a=' + encodeURIComponent('知识产权') + '&b=' + encodeURIComponent('法学') + '&scope=school');
-const invalidTrace = await fetch(BASE + '/api/trace?kind=similarity&a=' + encodeURIComponent('知识产权') + '&b=' + encodeURIComponent('法学') + '&scope=NOPE');
-const allTrace = await get('/api/trace?kind=similarity&a=' + encodeURIComponent('知识产权') + '&b=' + encodeURIComponent('法学') + '&scope=all');
-check('school trace works for pilot pair', schoolTrace.scope === 'school' && schoolTrace.recompute?.ok, schoolTrace.scope);
-check('school trace blocks observation pair', blockedTrace.status === 404, blockedTrace.status);
-check('invalid trace scope falls back to school', invalidTrace.status === 404, invalidTrace.status);
-check('all trace works for observation pair', allTrace.scope === 'all' && allTrace.recompute?.ok, allTrace.scope);
 
 const filtered = await get('/api/majors?discipline=law');
 check('discipline=law returns 9 correct rows', filtered.rows.length === 9 && filtered.rows.every((r) => r.discipline === 'law'), filtered.rows.length);
@@ -110,16 +70,15 @@ check('taxonomy stays full 62 when filtered', filtered.taxonomy.total === 62, fi
 
 const status = await get('/api/status');
 check('v8 capabilities registered', status.capabilities.includes('law-discipline-expansion') && status.capabilities.includes('major-scope-layer'), status.capabilities.length);
-check('optimization capabilities registered', ['hybrid-rag', 'strict-numeric-grounding', 'multi-constraint-reform', 'data-scope-isolation', 'guided-demo'].every((c) => status.capabilities.includes(c)), status.capabilities.length);
 check('status integrity ok', status.integrity.ok, status.integrity.checked?.majors);
 check('OCR config unaffected', status.ocr.configured, status.ocr.source);
 
-const pages = ['/', '/graph', '/diagnosis', '/copilot', '/simulate', '/path', '/research', '/data', '/report', '/majors', '/models', '/ocr', '/demo', '/eval'];
+const pages = ['/', '/graph', '/diagnosis', '/copilot', '/simulate', '/path', '/research', '/data', '/report', '/majors', '/models', '/ocr'];
 let bad = 0;
 for (const p of pages) {
   try { if ((await fetch(BASE + p)).status !== 200) bad++; } catch { bad++; }
 }
-check('14 pages return 200', bad === 0, `non200=${bad}`);
+check('12 pages return 200', bad === 0, `non200=${bad}`);
 
 const ocr = await get('/api/ocr');
 check('OCR catalog still available', Array.isArray(ocr.presets) && ocr.presets.length > 0, ocr.presets?.length);

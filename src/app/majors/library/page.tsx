@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 type Entry = { id:string; title:string; body:string; url?:string; tasks?:string[]; code?:string };
 const tabs = ['全国专业','本校课程','统招岗位','美国职业','欧盟技能'];
 const notes = [
-  '教育部本科专业目录（2026 年）。仅有分析样本的专业可进入模拟诊断。',
+  '教育部本科专业目录全量 883 种，全部可查看专业画像、检索关联统招岗位并进入诊断/沙盘/路径；62 个精选样本为人工校验课程，其余按目录推算口径呈现。',
   '河北水利电力学院招生网公开的课程摘录。各届学时与必修要求以培养方案为准。',
   '石家庄市 2026 年事业单位统招。专业关联仅检索明确列出的代码，不涵盖大类及不限专业岗位。资格以公告原表为准。',
   'O*NET® 31.1 · U.S. Department of Labor, ETA。职业和任务按职业代码重组，使用英文检索，仅作国际参照。',

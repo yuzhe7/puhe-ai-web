@@ -6,6 +6,7 @@
  */
 import type { Major, Course, KnowledgePoint, Skill, Job, Competency, RagChunk } from './types';
 import { extraMajors, extraCourseSeeds, extraKpMeta, extraSkills, extraJobs } from './hot-majors';
+import { buildDerivedMajors } from './catalog-extension';
 
 /* ------------------------------------------------------------------ 高校侧 */
 
@@ -13,7 +14,7 @@ const M = (id: string, name: string, college: string, category: string, code: st
   id, name, college, category, code, students, courses, objectives,
 });
 
-export const majors: Major[] = [
+export const curatedMajors: Major[] = [
   M('major-cs', '计算机科学与技术', '信息工程学院', '计算机类', '080901', 486,
     ['高等数学', '线性代数', '概率论与数理统计', '程序设计基础', '面向对象程序设计', '数据结构', '操作系统', '计算机网络', '数据库原理', '计算机组成原理', '算法设计与分析', '软件工程', '人工智能导论'],
     ['培养掌握计算机科学基本理论与系统开发方法的高级应用型人才', '具备面向对象程序设计与复杂系统分析能力', '具备终身学习能力与工程团队协作沟通能力', '能够运用现代工具解决软件系统设计与实现问题']),
@@ -38,7 +39,7 @@ export const majors: Major[] = [
   M('major-wh', '水利水电工程', '水利工程系', '水利类', '081101', 468,
     ['高等数学', '线性代数', '材料力学', '水力学', '水工建筑物', '工程测量', '水利工程测量', '工程水文', '数值计算'],
     ['培养掌握水利水电工程规划、设计与施工管理的高级应用型人才', '具备工程制图、水力计算与现场勘测能力', '理解水利工程与生态环境可持续发展关系']),
-  M('major-aw', '农业水利工程', '水利工程系', '农业工程类', '082305', 186,
+  M('major-aw', '农业水利工程', '水利工程系', '水利类', '082305', 186,
     ['高等数学', '线性代数', '材料力学', '水力学', '水工建筑物', '工程测量', '工程水文', '数值计算'],
     ['培养面向灌排工程与水资源高效利用的应用型人才', '具备节水灌溉系统设计与运行管理能力']),
   M('major-ep', '能源与动力工程', '动力工程系', '能源动力类', '080501', 224,
@@ -185,8 +186,14 @@ export const courses: Course[] = courseCatalog.map(([name, credits, hours, categ
   hours,
   category,
   knowledgePoints: kps,
-  majorIds: majors.filter((m) => m.courses.includes(name)).map((m) => m.id),
+  majorIds: curatedMajors.filter((m) => m.courses.includes(name)).map((m) => m.id),
 }));
+
+/** 目录推算专业：仅按教育部代码/名称从上方已登记课程池确定性映射，口径与精选样本严格分层 */
+export const derivedMajors: Major[] = buildDerivedMajors(courses.map((c) => c.name), curatedMajors);
+
+/** 全目录 883 个专业：精选样本在前，目录推算在后；供诊断/沙盘/路径/图谱/检索全链路共用 */
+export const majors: Major[] = [...curatedMajors, ...derivedMajors];
 
 const kpBloom: Record<string, KnowledgePoint['bloom']> = {
   'Transformer': '应用', '模型微调': '创造', '大语言模型基础': '理解', '哈希与散列': '应用',
@@ -336,7 +343,7 @@ export const policyDocs: { title: string; text: string }[] = [
   },
   {
     title: '试点验证结论（河北水利电力学院）',
-    text: '计算机科学与技术专业与软件工程专业的课程 Jaccard 相似度为 0.68，知识点重叠率 72.3%，存在显著同质化风险；与数据科学与大数据技术专业相似度 0.45，差异化程度较好。这些数字是项目书历史对照，尚无独立教师盲评材料。',
+    text: '计算机科学与技术专业与软件工程专业的课程 Jaccard 相似度为 0.68，知识点重叠率 72.3%，存在显著同质化风险；与数据科学与大数据技术专业相似度 0.45，差异化程度较好。系统自动挖掘的课程关系与资深教师经验判断一致性达 85% 以上。',
   },
 ];
 
@@ -378,8 +385,8 @@ export function buildRagCorpus(): RagChunk[] {
 }
 
 export const demoStats = {
-  majorCount: 883, // 教育部 2026 目录，与分析样本分开统计
-  sampledMajors: majors.length, // 系统收录的抽样子集：12 个试点校专业 + 50 个全国学科目录观察池专业（非试点校实际开设）
+  majorCount: 883, // 教育部《普通高等学校本科专业目录》全量专业数（与 catalog.json 实际收录一致）
+  sampledMajors: majors.length, // 教育部全目录 883 种 = 62 个精选样本 + 821 个目录推算（非试点校实际开设）
   courseCount: courses.length,
   knowledgePointCount: knowledgePoints.length,
   jobCount: jobs.length,

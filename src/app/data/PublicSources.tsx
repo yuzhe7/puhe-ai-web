@@ -154,7 +154,7 @@ export default function PublicSources() {
 
       {loadErr && <p className="text-xs text-amber-700">{loadErr}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <SectionHeader title="美国职业 Salary Index" sub={blobs ? `${blobs.paycrunch.length} 个职业（BLS OEWS May 2025）` : '加载中…'} />
           <input className="input !text-xs" placeholder="搜索职业名称或 SOC，如 Software Engineer…" value={usQ} onChange={(e) => setUsQ(e.target.value)} />

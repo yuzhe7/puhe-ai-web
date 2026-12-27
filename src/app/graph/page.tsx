@@ -1,24 +1,19 @@
 'use client';
 
-import Link from 'next/link';
-import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
-import { Network, Search, Layers3, Info, RefreshCw } from 'lucide-react';
+import { Network, Search, Layers3, GraduationCap, Factory, Info, RefreshCw, GitBranch } from 'lucide-react';
 import { Card, SectionHeader, Badge, Segmented, Loading, Empty } from '@/components/ui';
 import { graphOption } from '@/lib/charts';
 import { majors } from '@/lib/dataset';
 import { layerNames, sideNames } from '@/lib/graph';
-import type { GraphPayload, Layer, Side, GraphNode } from '@/lib/types';
+import type { GraphPayload, Layer, Side, GraphScope, GraphNode } from '@/lib/types';
 
 const EChart = dynamic(() => import('@/components/EChart'), { ssr: false, loading: () => <Loading /> });
 
 export default function GraphPage() {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('side') === 'demand') setSides(['demand']);
-    setReady(true);
-  }, []);
   const [layer, setLayer] = useState<Layer>('macro');
+  const [scope, setScope] = useState<GraphScope>('balanced');
   const [sides, setSides] = useState<Side[]>(['supply', 'demand']);
   const [focus, setFocus] = useState('计算机科学与技术');
   const [payload, setPayload] = useState<GraphPayload | null>(null);
@@ -26,47 +21,35 @@ export default function GraphPage() {
   const [keyword, setKeyword] = useState('');
   const [selected, setSelected] = useState<GraphNode | null>(null);
 
-  const request = useRef(0);
-  const [failed,setFailed] = useState(false);
   const load = useCallback(async () => {
-    const ticket=++request.current;
-    setFailed(false); setLoading(true); setPayload(null); setSelected(null);
+    setLoading(true);
     try {
       const r = await fetch('/api/analyze', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope: 'all', kind: 'graph', layer, sides, focusMajor: focus }),
+        body: JSON.stringify({ kind: 'graph', layer, sides, focusMajor: focus, scope }),
       });
       const d = await r.json();
-      if(!r.ok || !d.graph) throw new Error();
-      if(ticket===request.current) setPayload(d.graph);
-    } catch {
-      if(ticket===request.current) setFailed(true);
-    } finally { if(ticket===request.current) setLoading(false); }
-  }, [layer, sides, focus]);
+      setPayload(d.graph);
+    } finally { setLoading(false); }
+  }, [layer, sides, focus, scope]);
 
-  useEffect(() => { if (ready) { load(); setSelected(null); } }, [load, ready]);
+  useEffect(() => { load(); setSelected(null); }, [load]);
 
-  const matches=useMemo(()=>{
-    const q=keyword.trim().toLowerCase();
-    if(!q || !payload) return null;
-    return new Set(payload.nodes.filter(n=>[n.name,...Object.values(n.meta)]
-      .some(v=>String(v).toLowerCase().includes(q))).map(n=>n.id));
-  },[payload,keyword]);
-  const filtered=useMemo(()=>{
-    if(!payload || !matches) return payload;
-    const links=payload.links.filter(l=>matches.has(l.source)||matches.has(l.target));
-    const ids=new Set(matches);
-    links.forEach(l=>{ids.add(l.source);ids.add(l.target)});
-    return {...payload,nodes:payload.nodes.filter(n=>ids.has(n.id)),links};
-  },[payload,matches]);
-  const option=useMemo(()=>filtered?graphOption(filtered,layer):null,[filtered,layer]);
+  const option = useMemo(() => {
+    if (!payload) return null;
+    const q = keyword.trim();
+    if (!q) return graphOption(payload, layer);
+    const nodes = payload.nodes.filter((n) => n.name.includes(q) || Object.values(n.meta).some((v) => String(v).includes(q)));
+    const ids = new Set(nodes.map((n) => n.id));
+    return graphOption({ ...payload, nodes, links: payload.links.filter((l) => ids.has(l.source) && ids.has(l.target)) }, layer);
+  }, [payload, keyword, layer]);
 
   const relationStats = useMemo(() => {
-    if (!filtered) return [];
+    if (!payload) return [];
     const m = new Map<string, number>();
-    filtered.links.forEach((l) => m.set(l.relation, (m.get(l.relation) || 0) + 1));
+    payload.links.forEach((l) => m.set(l.relation, (m.get(l.relation) || 0) + 1));
     return Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  }, [filtered]);
+  }, [payload]);
 
   const onChartEvent = (p: unknown) => {
     const params = p as { dataType?: string; data?: { id?: string } };
@@ -77,31 +60,52 @@ export default function GraphPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <div className="study-toolbar">
-        <span>样本图谱　/　高校课程与产业需求</span>
-        <Link href={`/majors/profile?major=${encodeURIComponent(focus)}#graph`}>{focus} · 公开数据图谱 ↗</Link>
+      {/* 双侧三层说明 */}
+      <div className="grid gap-3 md:grid-cols-3">
+        {[
+          { icon: GraduationCap, n: '高校供给侧', d: '专业 · 课程 · 培养目标 · 知识点', c: 'text-brand-600 bg-brand-50' },
+          { icon: GitBranch, n: '跨域语义对齐', d: '同义词典 + 语义相似度 + 上下文消歧', c: 'text-violet-600 bg-violet-50' },
+          { icon: Factory, n: '产业需求侧', d: '岗位类别 · 岗位 · 能力要求 · 技能', c: 'text-orange-600 bg-orange-50' },
+        ].map((x) => {
+          const Icon = x.icon;
+          return (
+            <div key={x.n} className="card flex items-center gap-3 border-ink-200/80 p-4">
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${x.c}`}><Icon size={17} /></span>
+              <div><div className="text-[13px] font-semibold text-ink-900">{x.n}</div><div className="mt-0.5 text-[11px] text-ink-500">{x.d}</div></div>
+            </div>
+          );
+        })}
       </div>
+
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
         <Card pad={false} className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 p-4">
             <div>
               <div className="flex items-center gap-2 text-[14px] font-semibold text-ink-900"><Network size={16} className="text-brand-600" />{layerNames[layer]}</div>
-              <p className="mt-0.5 text-[11px] text-ink-400">拖拽节点 / 滚轮缩放 / 点击节点查看属性；橙色连线表示跨侧语义对齐关系</p>
+              <p className="mt-0.5 text-[11px] text-ink-400">拖拽节点 / 滚轮缩放 / 点击节点查看属性；橙色连线表示跨侧语义对齐，悬停可看其余节点标签</p>
             </div>
             <button onClick={load} className="btn-ghost !px-2.5 !py-1.5 !text-xs"><RefreshCw size={13} /> 重新布局</button>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 border-b border-ink-100 bg-ink-50/40 px-4 py-3">
             <Segmented value={layer} onChange={setLayer} options={[
-              { value: 'macro', label: '专业与课程' },
-              { value: 'meso', label: '目标与能力' },
-              { value: 'micro', label: '知识与技能' },
+              { value: 'macro', label: '宏观 · 专业—课程' },
+              { value: 'meso', label: '中观 · 目标—能力' },
+              { value: 'micro', label: '微观 · 知识点—技能' },
             ]} />
+            {layer === 'macro' && (
+              <Segmented value={scope} onChange={setScope} options={[
+                { value: 'balanced', label: '门类均衡大网' },
+                { value: 'focus', label: '聚焦邻域' },
+                { value: 'gate', label: '同门类对照' },
+                { value: 'curated', label: '精选全景' },
+              ]} />
+            )}
             <div className="flex flex-wrap items-center gap-1.5">
               {(['supply', 'demand'] as Side[]).map((s) => {
                 const checked = sides.includes(s);
                 return (
-                  <button key={s} aria-pressed={checked} onClick={() => setSides(checked ? sides.filter((x) => x !== s) : [...sides, s])} className={`chip transition-all ${checked ? (s === 'supply' ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-orange-200 bg-orange-50 text-orange-700') : 'border-ink-200 bg-white text-ink-400'}`}>
+                  <button key={s} onClick={() => setSides(checked ? sides.filter((x) => x !== s) : [...sides, s])} className={`chip transition-all ${checked ? (s === 'supply' ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-orange-200 bg-orange-50 text-orange-700') : 'border-ink-200 bg-white text-ink-400'}`}>
                     <span className="h-1.5 w-1.5 rounded-full" style={{ background: checked ? (s === 'supply' ? '#3461f4' : '#e8843c') : '#cbd5e1' }} />{sideNames[s]}
                   </button>
                 );
@@ -112,22 +116,45 @@ export default function GraphPage() {
             </select>
           </div>
 
-          <div className="flex items-center gap-2 border-t border-ink-100 px-4 py-3">
-            <Search size={14} className="shrink-0 text-ink-400" />
-            <input className="input !border-0 !bg-transparent !px-1 !py-1 !text-xs !shadow-none focus:!ring-0" placeholder="搜索节点或属性，保留直接关联" value={keyword} onChange={(e) => { setKeyword(e.target.value); setSelected(null); }} />
-            {keyword && <button className="shrink-0 text-xs text-brand-600" onClick={() => setKeyword('')}>清除</button>}
-          </div>
-          {matches && <div className="px-4 py-2 text-xs text-ink-500" role="status">命中 {matches.size} 个节点 · 直接关联 {filtered?.links.length} 条</div>}
           <div className="relative">
-            {loading ? <Loading text="正在构建图谱…" /> : option && filtered?.nodes.length ? (
+            {loading ? <Loading text="正在构建图谱…" /> : option && payload?.nodes.length ? (
               <EChart option={option} height={520} onEvent={onChartEvent} />
-            ) : <Empty text={failed?"加载失败，请点击重新布局重试":matches?"未找到节点，请更换关键词":"请选择供给侧或需求侧"} />}
+            ) : <Empty text="当前筛选条件下没有节点，请切换侧别或层级" />}
             <div className="pointer-events-none absolute left-4 top-4 flex flex-wrap gap-1.5">
-              <Badge tone="blue">{filtered?.nodes.length ?? 0} 节点</Badge>
-              <Badge tone="orange">{filtered?.links.length ?? 0} 关系</Badge>
+              <Badge tone="blue">{payload?.nodes.length ?? 0} 节点</Badge>
+              <Badge tone="orange">{payload?.links.length ?? 0} 关系</Badge>
+              {layer === 'macro' && <Badge tone="gray">{scope === 'balanced' ? '13 门类均衡取样 · 全目录 883 种' : scope === 'focus' ? '聚焦邻域' : scope === 'gate' ? '同门类对照' : '精选样本全景'}</Badge>}
             </div>
           </div>
 
+          {layer === 'macro' && payload?.nodes.some((n) => n.category === 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-ink-100 px-4 py-2.5">
+              <span className="mr-1 text-[10.5px] text-ink-400">图中专业</span>
+              {(() => {
+                const all = payload.nodes.filter((n) => n.category === 0);
+                const shown = all.length > 10
+                  ? [all.find((n) => n.name === focus)!, ...all.filter((n) => n.name !== focus).slice(0, 9)].filter(Boolean)
+                  : all;
+                return (
+                  <>
+                    {shown.map((n) => (
+                      <button key={n.id} onClick={() => setFocus(n.name)}
+                        className={`chip !py-1 !text-[10px] ${n.name === focus ? 'border-brand-300 bg-brand-50 font-semibold text-brand-700' : 'border-ink-200 bg-surface-2 text-ink-600 hover:border-brand-200'}`}
+                        title={`以「${n.name}」为中心重新展开邻域`}>{n.name}</button>
+                    ))}
+                    {all.length > shown.length && <span className="text-[10px] text-ink-400">等 {all.length} 个</span>}
+                  </>
+                );
+              })()}
+              <span className="ml-auto text-[10px] text-ink-400">点击可切换邻域中心</span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 border-t border-ink-100 px-4 py-3">
+            <Search size={14} className="shrink-0 text-ink-400" />
+            <input className="input !border-0 !bg-transparent !px-1 !py-1 !text-xs !shadow-none focus:!ring-0" placeholder="搜索节点名称或属性（如：数据结构、Transformer、在招）" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+            {keyword && <button className="text-[11px] text-brand-600" onClick={() => setKeyword('')}>清除</button>}
+          </div>
         </Card>
 
         <div className="space-y-4">
@@ -158,7 +185,9 @@ export default function GraphPage() {
               {relationStats.map(([name, count]) => (
                 <div key={name} className="flex items-center gap-2 text-[11.5px]">
                   <span className="w-24 shrink-0 truncate text-ink-600">{name}</span>
-                  <span className="flex-1 text-right text-ink-500">{(count*100/(filtered?.links.length||1)).toFixed(1)}%</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100">
+                    <div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, (count / (payload?.links.length || 1)) * 100 * 2.5)}%` }} />
+                  </div>
                   <span className="w-8 text-right font-mono text-ink-500">{count}</span>
                 </div>
               ))}

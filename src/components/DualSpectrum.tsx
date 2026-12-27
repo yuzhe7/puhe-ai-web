@@ -1,25 +1,32 @@
 'use client';
 
 /**
- * 双谱对位雕塑 — 复用首页 Sculpture 的环面结点阵与投影语言，
- * 叠加供给侧 / 需求侧双轨道与中轴刻度，让登录动作「对齐」成为唯一高潮。
+ * 双谱对位雕塑 —— 恢复最初登录页的「两个旋转的圈」：
+ * 1) 3D 环面结知识网络点阵（42 带 × 260 步 + 195 卫星点），缓慢自转、可拖拽旋转；
+ * 2) 外侧供给环（蓝）与需求环（紫）两条倾斜轨道环持续反向旋转，带光点沿轨道巡行与彗尾弧光；
+ * 3) 登录对齐（matching / aligned）时，两环倾角向中轴收束、点阵渐变为青色，形成对位高潮。
  */
 import { useEffect, useRef } from 'react';
 
-export type LoginPhase = 'idle' | 'validating' | 'matching' | 'aligned' | 'success' | 'error';
+export type DualPhase = 'idle' | 'validating' | 'matching' | 'aligned' | 'success' | 'error';
 
 interface Props {
-  phase: LoginPhase;
-  focus: 'supply' | 'demand' | null;
-  runId: number;
+  phase: DualPhase;
+  focus?: 'supply' | 'demand' | null;
+  runId?: number;
+  className?: string;
 }
 
 type Point = { x: number; y: number; z: number; r: number; alpha: number };
 
-export default function DualSpectrum({ phase, focus, runId }: Props) {
+export default function DualSpectrum({ phase, focus = null, runId = 0, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({ phase, focus, runId });
-  const viewRef = useRef({ angle: 0.25, tilt: -0.24, zoom: 1, align: 0, flash: 0, drag: null as { x: number; y: number; a: number; b: number } | null });
+  const viewRef = useRef({
+    angle: 0.25, tilt: -0.24, zoom: 1, align: 0, flash: 0,
+    orbitA: -0.38, orbitB: 0.38, phaseA: 0.6, phaseB: 3.4,
+    drag: null as { x: number; y: number; a: number; b: number } | null,
+  });
 
   useEffect(() => {
     const prev = stateRef.current;
@@ -73,20 +80,90 @@ export default function DualSpectrum({ phase, focus, runId }: Props) {
     const view = viewRef.current;
     let last = 0, visible = true, dirty = true, raf = 0;
 
+    const drawOrbitRing = (
+      rot: number,
+      phaseAngle: number,
+      dir: 1 | -1,
+      dark: boolean,
+      align: number,
+      tint: 'blue' | 'violet',
+    ) => {
+      const rx = 288, ry = 134;
+      ctx.save();
+      ctx.rotate(rot);
+
+      // 轨道底环
+      ctx.strokeStyle = tint === 'blue'
+        ? (dark ? 'rgba(96, 162, 255, .34)' : 'rgba(65, 73, 193, .24)')
+        : (dark ? 'rgba(167, 139, 250, .32)' : 'rgba(124, 77, 214, .22)');
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, tau);
+      ctx.stroke();
+
+      // 细密刻度点：让自转肉眼清晰可辨
+      const ticks = 72;
+      ctx.fillStyle = tint === 'blue'
+        ? (dark ? 'rgba(143, 186, 255, .42)' : 'rgba(65, 73, 193, .32)')
+        : (dark ? 'rgba(196, 174, 255, .40)' : 'rgba(124, 77, 214, .30)');
+      for (let i = 0; i < ticks; i++) {
+        const t = i / ticks * tau;
+        ctx.fillRect(cos(t) * rx - .7, sin(t) * ry - .7, 1.4, 1.4);
+      }
+
+      // 彗尾弧光（沿椭圆参数角移动）
+      const sweep = 1.25;
+      const stepsArc = 28;
+      const headColor = tint === 'blue'
+        ? (dark ? '143, 196, 255' : '37, 99, 235')
+        : (dark ? '206, 182, 255' : '124, 58, 237');
+      const trailColor = tint === 'blue' ? '96, 162, 255' : '167, 122, 250';
+      for (let s = 0; s < stepsArc; s++) {
+        const p0 = phaseAngle - dir * (s / stepsArc) * sweep;
+        const p1 = phaseAngle - dir * ((s + 1.4) / stepsArc) * sweep;
+        const a = (1 - s / stepsArc);
+        ctx.strokeStyle = `rgba(${s < 8 ? headColor : trailColor}, ${(a * a * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 0.8 + a * 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, p0, p1, dir < 0);
+        ctx.stroke();
+      }
+
+      // 巡行光点（主星 + 伴星）
+      const bead = (ang: number, r: number, halo: number) => {
+        const x = cos(ang) * rx, y = sin(ang) * ry;
+        ctx.fillStyle = `rgba(${headColor}, ${dark ? 0.14 : 0.12})`;
+        ctx.beginPath(); ctx.arc(x, y, halo, 0, tau); ctx.fill();
+        ctx.fillStyle = `rgba(${headColor}, .95)`;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, tau); ctx.fill();
+      };
+      bead(phaseAngle, 2.8 + align * 0.8, 8.5);
+      bead(phaseAngle - dir * 2.4, 1.7, 4.5);
+      ctx.restore();
+    };
+
     const draw = (now: number) => {
       const { phase: ph, focus: fo } = stateRef.current;
       const dt = Math.min(70, now - last || 16);
       last = now;
-      if (!reduce && !view.drag) view.angle += dt * (ph === 'matching' || ph === 'aligned' ? .00022 : .000075);
-      const targetAlign = ph === 'success' ? 1 : ph === 'aligned' || ph === 'matching' ? .72 : ph === 'error' ? .15 : 0;
-      view.align += (targetAlign - view.align) * .08;
+      const aligningFast = ph === 'matching' || ph === 'aligned';
+      if (!reduce && !view.drag) {
+        view.angle += dt * (aligningFast ? 0.00022 : 0.000075);
+        const ringSpeed = 1 - view.align * 0.65;
+        view.orbitA -= dt * 0.000085 * ringSpeed;
+        view.orbitB += dt * 0.000075 * ringSpeed;
+        view.phaseA += dt * 0.00115 * ringSpeed;
+        view.phaseB -= dt * 0.00098 * ringSpeed;
+      }
+      const targetAlign = ph === 'success' ? 1 : aligningFast ? 0.85 : ph === 'error' ? 0.15 : 0;
+      view.align += (targetAlign - view.align) * 0.08;
       const targetZoom = ph === 'success' ? 1.06 : ph === 'aligned' ? 1.03 : 1;
-      view.zoom += (targetZoom - view.zoom) * .08;
-      view.flash *= .9;
+      view.zoom += (targetZoom - view.zoom) * 0.08;
+      view.flash *= 0.9;
 
       const size = Math.min(1550, Math.round(Math.min(c.clientWidth, c.clientHeight) * Math.min(devicePixelRatio, 2)));
       if (!size) return;
-      if (c.width !== size) c.width = c.height = size;
+      if (c.width !== size || c.height !== size) c.width = c.height = size;
       ctx.setTransform(size / 690, 0, 0, size / 690, size / 2, size / 2);
       ctx.clearRect(-345, -345, 690, 690);
 
@@ -103,9 +180,9 @@ export default function DualSpectrum({ phase, focus, runId }: Props) {
         v.k = k;
       });
 
-      // 中轴刻度在雕塑之后，作为静态对位基准
+      // 中轴刻度基准
       ctx.save();
-      ctx.strokeStyle = dark ? 'rgba(148,178,255,.13)' : 'rgba(40,58,130,.12)';
+      ctx.strokeStyle = dark ? 'rgba(148,178,255,.14)' : 'rgba(40,58,130,.12)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, -292);
@@ -120,20 +197,10 @@ export default function DualSpectrum({ phase, focus, runId }: Props) {
       }
       ctx.restore();
 
-      // 双谱轨道环：供给环与需求环，对齐时倾角向中轴收束
-      const tiltOffset = (1 - view.align) * .42;
-      const drawOrbit = (rot: number, color: string) => {
-        ctx.save();
-        ctx.rotate(rot);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = .9;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 286, 132, 0, 0, tau);
-        ctx.stroke();
-        ctx.restore();
-      };
-      drawOrbit(-.38 - tiltOffset, dark ? 'rgba(96,154,255,.19)' : 'rgba(65,73,193,.15)');
-      drawOrbit(.38 + tiltOffset, dark ? 'rgba(167,122,250,.17)' : 'rgba(124,77,214,.14)');
+      // 两个旋转的圈：供给环（蓝）与需求环（紫），对齐时倾角向水平中轴收束
+      const spread = 1 - view.align * 0.86;
+      drawOrbitRing(-0.46 * spread + view.orbitA * 0.55, view.phaseA, 1, dark, view.align, 'blue');
+      drawOrbitRing(0.46 * spread + view.orbitB * 0.55, view.phaseB, -1, dark, view.align, 'violet');
 
       const gradient = ctx.createLinearGradient(-205, -140, 235, 110);
       const isAligned = ph === 'aligned' || ph === 'success';
@@ -158,13 +225,13 @@ export default function DualSpectrum({ phase, focus, runId }: Props) {
           ctx.moveTo(projected[a].x, projected[a].y);
           ctx.lineTo(projected[b].x, projected[b].y);
         }
-        ctx.globalAlpha = (pass ? .20 : .34) * (fo ? 1.18 : 1) * (1 + view.align * .28);
+        ctx.globalAlpha = (pass ? .20 : .32) * (fo ? 1.18 : 1) * (1 + view.align * .28);
         ctx.stroke();
       }
       ctx.fillStyle = gradient;
       for (let i = 0; i < points.length; i++) {
         const p = points[i], { x, y, k } = projected[i], r = p.r * k;
-        ctx.globalAlpha = Math.min(1, p.alpha * (k - .45) * 1.55 * (fo ? 1.12 : 1));
+        ctx.globalAlpha = Math.min(1, p.alpha * (k - .45) * 1.5 * (fo ? 1.12 : 1));
         if (i < satellites) ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
         else {
           ctx.beginPath(); ctx.arc(x, y, r, 0, tau); ctx.fill();
@@ -173,7 +240,6 @@ export default function DualSpectrum({ phase, focus, runId }: Props) {
       }
       ctx.globalAlpha = 1;
 
-      // 失败：中轴一瞬淡红断点，不抖屏
       if (view.flash > .02) {
         ctx.strokeStyle = dark ? `rgba(248,113,113,${(view.flash * .75).toFixed(3)})` : `rgba(205,60,60,${(view.flash * .75).toFixed(3)})`;
         ctx.lineWidth = 1.4;
@@ -194,7 +260,7 @@ export default function DualSpectrum({ phase, focus, runId }: Props) {
 
     const start = (e: PointerEvent) => {
       if (e.button !== 0 || !e.isPrimary) return;
-      c.setPointerCapture(e.pointerId);
+      try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       view.drag = { x: e.clientX, y: e.clientY, a: view.angle, b: view.tilt };
     };
     const move = (e: PointerEvent) => {
@@ -224,5 +290,5 @@ export default function DualSpectrum({ phase, focus, runId }: Props) {
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="gate-canvas" aria-label="可拖动旋转的双谱知识网络雕塑" />;
+  return <canvas ref={canvasRef} className={className} aria-label="可拖动旋转的双谱双环知识网络" />;
 }

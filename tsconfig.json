@@ -29,13 +29,14 @@
     }
   },
   "include": [
-    ".next-simulator-verify/types/**/*.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next-a109/types/**/*.ts",
+    ".next-a109b/types/**/*.ts",
+    ".next-a109c/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    "playwright.config.ts",
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    ".next-live/types/**/*.ts"
+    ".next-a109d/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

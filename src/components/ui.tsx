@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
+import { SpotlightBox } from './motion';
 
 export function Card({ children, className, pad = true }: { children: ReactNode; className?: string; pad?: boolean }) {
   return <section className={clsx('card', pad && 'p-5', className)}>{children}</section>;
@@ -10,12 +11,12 @@ export function Card({ children, className, pad = true }: { children: ReactNode;
 
 export function SectionHeader({ title, sub, extra, icon }: { title: string; sub?: string; extra?: ReactNode; icon?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div className="flex items-start gap-2.5">
-        {icon && <span className="mt-0.5 text-brand-600">{icon}</span>}
+    <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+      <div className="flex items-start gap-2">
+        {icon && <span className="mt-0.5 text-ink-400">{icon}</span>}
         <div>
-          <h2 className="text-[15px] font-semibold text-ink-900">{title}</h2>
-          {sub && <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-400">{sub}</p>}
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-ink-900">{title}</h2>
+          {sub && <p className="mt-1 text-[11.5px] leading-relaxed text-ink-400">{sub}</p>}
         </div>
       </div>
       {extra}
@@ -23,8 +24,8 @@ export function SectionHeader({ title, sub, extra, icon }: { title: string; sub?
   );
 }
 
-/** 数字滚动：仅在值为数字时执行，尊重 prefers-reduced-motion */
-export function CountUp({ value, duration = 900, className }: { value: number; duration?: number; className?: string }) {
+/** 数字滚动：ease-out-expo 曲线，等宽数字不抖动，尊重 prefers-reduced-motion，保持原格式化结果 */
+export function CountUp({ value, duration = 850, className }: { value: number; duration?: number; className?: string }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(value); return; }
@@ -32,14 +33,14 @@ export function CountUp({ value, duration = 900, className }: { value: number; d
     const start = performance.now();
     const tick = (t: number) => {
       const p = Math.min(1, (t - start) / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
+      const eased = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
       setShown(value * eased);
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [value, duration]);
-  return <span className={clsx('mono-num', className)}>{Number.isInteger(value) ? Math.round(shown).toLocaleString() : shown.toFixed(1)}</span>;
+  return <span className={clsx('tabular-nums', className)}>{Number.isInteger(value) ? Math.round(shown).toLocaleString() : shown.toFixed(1)}</span>;
 }
 
 /** 轻量 SVG 迷你趋势线 */
@@ -61,11 +62,11 @@ export function Sparkline({ data, color = 'var(--accent-rgb)', height = 30 }: { 
   );
 }
 
-const TONE: Record<string, { line: string; text: string; icon: string; spark: string }> = {
-  brand: { line: 'from-transparent via-brand-400 to-transparent', text: 'text-brand-700', icon: 'text-brand-500', spark: '110 154 255' },
-  orange: { line: 'from-transparent via-orange-400 to-transparent', text: 'text-orange-700', icon: 'text-orange-500', spark: '251 146 60' },
-  green: { line: 'from-transparent via-emerald-400 to-transparent', text: 'text-emerald-700', icon: 'text-emerald-500', spark: '52 211 153' },
-  purple: { line: 'from-transparent via-violet-400 to-transparent', text: 'text-violet-700', icon: 'text-violet-500', spark: '167 139 250' },
+const TONE: Record<string, { text: string; icon: string; iconBg: string; spark: string }> = {
+  brand: { text: 'text-ink-900', icon: 'text-brand-600', iconBg: 'bg-brand-50', spark: '110 154 255' },
+  orange: { text: 'text-ink-900', icon: 'text-orange-600', iconBg: 'bg-orange-50', spark: '251 146 60' },
+  green: { text: 'text-ink-900', icon: 'text-emerald-600', iconBg: 'bg-emerald-50', spark: '52 211 153' },
+  purple: { text: 'text-ink-900', icon: 'text-ink-500', iconBg: 'bg-surface-2', spark: '122 152 252' },
 };
 
 export function StatCard({ label, value, unit, hint, tone = 'brand', icon, spark }: {
@@ -74,30 +75,31 @@ export function StatCard({ label, value, unit, hint, tone = 'brand', icon, spark
 }) {
   const t = TONE[tone];
   return (
-    <div className="card card-hover relative overflow-hidden p-4">
-      <div className={clsx('absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r opacity-80', t.line)} />
-      {icon && <div className={clsx('absolute right-3 top-3 opacity-[.16]', t.icon)}>{icon}</div>}
-      <div className="label !text-[10.5px] opacity-70">{label}</div>
-      <div className={clsx('mt-1.5 flex items-baseline gap-1', t.text)}>
-        {typeof value === 'number'
-          ? <span className="text-[26px] font-bold leading-none tracking-tight"><CountUp value={value} /></span>
-          : <span className="mono-num text-[26px] font-bold leading-none tracking-tight">{value}</span>}
-        {unit && <span className="text-xs font-medium opacity-70">{unit}</span>}
+    <SpotlightBox className="card card-hover p-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[11.5px] font-medium text-ink-500">{label}</div>
+        {icon && <div className={clsx('grid h-7 w-7 place-items-center rounded-lg border border-ink-200/50 [&_svg]:h-3.5 [&_svg]:w-3.5', t.iconBg, t.icon)}>{icon}</div>}
       </div>
-      {hint && <div className="mt-2 text-[11px] leading-snug text-ink-400">{hint}</div>}
+      <div className={clsx('mt-2 flex items-baseline gap-1.5', t.text)}>
+        {typeof value === 'number'
+          ? <span className="font-display text-[29px] font-semibold leading-none tracking-[-0.02em]"><CountUp value={value} /></span>
+          : <span className="font-display text-[27px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</span>}
+        {unit && <span className="text-[11.5px] font-normal text-ink-400">{unit}</span>}
+      </div>
+      {hint && <div className="mt-2.5 text-[11px] leading-snug text-ink-400">{hint}</div>}
       {spark && spark.length > 1 && <div className="mt-2 opacity-80"><Sparkline data={spark} color={t.spark} height={22} /></div>}
-    </div>
+    </SpotlightBox>
   );
 }
 
 export function Badge({ children, tone = 'gray' }: { children: ReactNode; tone?: 'gray' | 'blue' | 'green' | 'amber' | 'red' | 'orange' }) {
   const tones = {
-    gray: 'border-ink-200 bg-ink-50 text-ink-600',
-    blue: 'border-brand-200 bg-brand-50 text-brand-700',
-    green: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    amber: 'border-amber-200 bg-amber-50 text-amber-700',
-    red: 'border-rose-200 bg-rose-50 text-rose-700',
-    orange: 'border-orange-200 bg-orange-50 text-orange-700',
+    gray: 'border-ink-200/80 bg-surface-2 text-ink-600',
+    blue: 'border-brand-200/70 bg-brand-50 text-brand-700',
+    green: 'border-emerald-200/70 bg-emerald-50 text-emerald-700',
+    amber: 'border-amber-200/70 bg-amber-50 text-amber-700',
+    red: 'border-rose-200/70 bg-rose-50 text-rose-700',
+    orange: 'border-orange-200/70 bg-orange-50 text-orange-700',
   }[tone];
   return <span className={clsx('chip', tones)}>{children}</span>;
 }
@@ -106,12 +108,12 @@ export function Segmented<T extends string>({ value, onChange, options, size = '
   value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; size?: 'sm' | 'md';
 }) {
   return (
-    <div className="inline-flex flex-wrap gap-1 rounded-xl border border-ink-200 bg-surface-2 p-1">
+    <div className="inline-flex flex-wrap gap-0.5 rounded-lg border border-ink-200/80 bg-surface-2 p-0.5">
       {options.map((o) => (
         <button key={o.value} onClick={() => onChange(o.value)} className={clsx(
-          'rounded-lg font-medium transition-all',
-          size === 'sm' ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-xs',
-          value === o.value ? 'bg-brand-600 text-white shadow-sm' : 'text-ink-500 hover:text-ink-800',
+          'rounded-md font-medium transition-all',
+          size === 'sm' ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1 text-xs',
+          value === o.value ? 'bg-surface text-ink-900 shadow-sm ring-1 ring-ink-200' : 'text-ink-500 hover:text-ink-800',
         )}>{o.label}</button>
       ))}
     </div>
@@ -161,7 +163,7 @@ export function MarkdownLite({ text }: { text: string }) {
 export function ProgressBar({ value, tone = 'brand' }: { value: number; tone?: 'brand' | 'orange' | 'green' | 'red' }) {
   const bg = { brand: 'bg-brand-500', orange: 'bg-orange-500', green: 'bg-emerald-500', red: 'bg-rose-500' }[tone];
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-100">
+    <div className="h-1 w-full overflow-hidden rounded-full bg-ink-100">
       <div className={clsx('h-full rounded-full transition-all duration-700', bg)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
@@ -208,13 +210,13 @@ export function InsightFeed({ events, onRefresh, scanning = false }: { events: I
           </button>
         )}
       </div>
-      <div ref={listRef} className="max-h-[248px] flex-1 space-y-1.5 overflow-y-auto pr-1">
+      <div ref={listRef} className="max-h-[264px] flex-1 divide-y divide-ink-100/80 overflow-y-auto pr-1">
         {events.map((e, i) => (
-          <div key={`${e.time}-${i}`} className="flex animate-fade-up items-start gap-2 rounded-lg border border-ink-100 bg-surface-2/70 px-2.5 py-2"
-            style={{ animationDelay: `${Math.min(i, 10) * 45}ms` }}>
-            <span className={clsx('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', dot[e.tone || 'brand'])} />
-            <span className="mono-num shrink-0 text-[9.5px] text-ink-400">{e.time}</span>
-            <span className="min-w-0 flex-1 text-[10.5px] leading-relaxed text-ink-600"><b className="mr-1 font-semibold text-ink-800">{e.tag}</b>{e.text}</span>
+          <div key={`${e.time}-${i}`} className="flex items-start gap-2 py-2.5"
+            style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}>
+            <span className={clsx('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', dot[e.tone || 'brand'])} />
+            <span className="mono-num shrink-0 pt-px text-[10px] text-ink-400">{e.time}</span>
+            <span className="min-w-0 flex-1 text-[11px] leading-relaxed text-ink-600"><b className="mr-1 font-semibold text-ink-800">{e.tag}</b>{e.text}</span>
           </div>
         ))}
       </div>

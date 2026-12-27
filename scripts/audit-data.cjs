@@ -44,7 +44,6 @@ Module._resolveFilename = function (request, parent, isMain, options) {
 const validation = require(path.join(SRC, 'lib', 'validation.ts'));
 const dataset = require(path.join(SRC, 'lib', 'dataset.ts'));
 const graph = require(path.join(SRC, 'lib', 'graph.ts'));
-const dataScope = require(path.join(SRC, 'lib', 'data-scope.ts'));
 const hot = require(path.join(SRC, 'lib', 'hot-majors.ts'));
 
 const report = validation.dataIntegrityReport();
@@ -66,41 +65,18 @@ lines.push(`  试点基础专业（无热门标签，属正常）：${metaMissin
 
 // 抽样验证：三维算法在新数据规模下仍能给出有限数值
 const t0 = Date.now();
-const sim = graph.similarityMatrix('all');
+const sim = graph.similarityMatrix();
 const t1 = Date.now();
 const top = sim.filter((c) => c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 3);
 lines.push(`相似度矩阵：${sim.length} 组，首次计算 ${t1 - t0}ms`);
 const t2 = Date.now();
-graph.similarityMatrix('all');
+graph.similarityMatrix();
 lines.push(`  缓存命中重算 ${Date.now() - t2}ms`);
 top.forEach((c) => lines.push(`  TOP：${c.a} ↔ ${c.b} = ${c.score}`));
 const badCells = sim.filter((c) => !Number.isFinite(c.score));
 lines.push(`  非有限评分：${badCells.length} 组`);
 
-// 范围隔离：本校矩阵与全量矩阵分开缓存，且本校专业必须全部来自 pilot 来源。
-const schoolMajors = dataScope.majorsInScope('school');
-const schoolNames = new Set(schoolMajors.map((m) => m.name));
-const schoolSim = graph.similarityMatrix('school');
-const schoolBad = schoolSim.filter((c) => !schoolNames.has(c.a) || !schoolNames.has(c.b) || !Number.isFinite(c.score));
-const allSimAgain = graph.similarityMatrix('all');
-const schoolGraph = graph.buildGraph('macro', ['supply'], '计算机科学与技术', 'school');
-const allGraph = graph.buildGraph('macro', ['supply'], '计算机科学与技术', 'all');
-const schoolGraphMajors = schoolGraph.nodes.filter((n) => n.id.startsWith('m:'));
-const allGraphMajors = allGraph.nodes.filter((n) => n.id.startsWith('m:'));
-const schoolCourseNames = new Set(schoolMajors.flatMap((m) => m.courses));
-const schoolGraphCourses = schoolGraph.nodes.filter((n) => n.id.startsWith('c:'));
-const crossScopePair = graph.pairSimilarity('计算机科学与技术', '知识产权', 'school');
-const scopeErrors = (schoolMajors.length === 12 && schoolMajors.every((m) => dataScope.isPilotMajor(m)) ? 0 : 1)
-  + (schoolSim.length === (schoolMajors.length * (schoolMajors.length + 1)) / 2 ? 0 : 1)
-  + schoolBad.length
-  + (allSimAgain.length === sim.length ? 0 : 1)
-  + (schoolGraphMajors.length === schoolMajors.length ? 0 : 1)
-  + (allGraphMajors.length === dataset.majors.length ? 0 : 1)
-  + (schoolGraphCourses.every((n) => schoolCourseNames.has(n.name)) ? 0 : 1)
-  + (crossScopePair.score === 0 ? 0 : 1);
-lines.push(`  范围隔离：本校 ${schoolMajors.length} 专业 / ${schoolSim.length} 组；全量 ${allSimAgain.length} 组；图谱 ${schoolGraphMajors.length}/${allGraphMajors.length} 专业；异常 ${scopeErrors} 项`);
-
-const errors = report.issues.filter((i) => i.level === 'error').length + badCells.length + scopeErrors;
+const errors = report.issues.filter((i) => i.level === 'error').length + badCells.length;
 lines.push(errors ? `\n结论：未通过（${errors} 项错误）` : '\n结论：通过');
 console.log(lines.join('\n'));
 process.exit(errors ? 1 : 0);

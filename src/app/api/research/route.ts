@@ -19,30 +19,16 @@ export async function POST(req: NextRequest) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      // 同 /api/chat：客户端断开后 controller 已关闭，enqueue / close 都会抛
-      // "Invalid state: Controller is already closed"，这里软失败并保证 close 安全。
-      let closed = false;
-      const send = (e: ResearchEvent): boolean => {
-        if (closed || req.signal.aborted) { closed = true; return false; }
-        try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
-          return true;
-        } catch {
-          closed = true;
-          return false;
-        }
-      };
+      const send = (e: ResearchEvent) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
       try {
-        for await (const e of runResearch(query, req.signal)) if (!send(e)) return;
+        for await (const e of runResearch(query)) send(e);
       } catch (err) {
-        if (req.signal.aborted) return;
         // 异常详情只写服务端日志，SSE 回传稳定文案，避免泄漏内部路径与上游错误
         console.error('[puhe:research]', String((err as Error).message).replace(/[\r\n]+/g, ' ').slice(0, 300));
         send({ type: 'error', message: '研究流程异常，已安全终止并保留已获取的证据' });
         send({ type: 'done', confidence: 0, sources: 0, toolCalls: 0, durationMs: 0, mode: 'local' });
       } finally {
-        closed = true;
-        try { controller.close(); } catch { /* 客户端已断开，忽略 */ }
+        controller.close();
       }
     },
   });

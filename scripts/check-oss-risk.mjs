@@ -107,7 +107,7 @@ const FORBIDDEN = [
 const CAUTION = ['recharts', '@tremor/react', 'vis', 'vis-network', 'd3', 'echarts-gl', 'storybook'];
 /** 当前已用 + docs/13 评估为可安全引入的 MIT/Apache 包 */
 const ALLOWED = [
-  'clsx', 'echarts', 'jszip', 'lucide-react', 'mammoth', 'next', 'react', 'react-dom', 'undici', 'unpdf', 'zustand',
+  'clsx', 'echarts', 'lucide-react', 'mammoth', 'next', 'react', 'react-dom', 'unpdf', 'zustand',
   '@types/node', '@types/react', '@types/react-dom', 'autoprefixer', 'eslint', 'eslint-config-next',
   'postcss', 'tailwindcss', 'typescript',
   'zod', '@playwright/test', 'cmdk', 'kbar', '@tanstack/react-table', '@tanstack/react-virtual',

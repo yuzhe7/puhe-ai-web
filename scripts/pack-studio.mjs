@@ -35,7 +35,7 @@ const FILES = [
   '.eslintrc.json', 'next-env.d.ts',
   'Dockerfile', 'ms_deploy.json', '.dockerignore', '.env.example',
 ];
-const DIRS = ['src', 'public'];
+const DIRS = ['src'];
 const EXTRA_SCRIPTS = ['check-modelscope.mjs', 'no-trace.cjs'];
 
 const README = `---
@@ -79,7 +79,7 @@ pinned: false
 ## 数据声明
 
 专业目录取自教育部、麦可思、央视等公开口径；课程、学时、在招数、薪资等均为
-**教学演示抽样数据，非真实统计**，分析覆盖 62 个样本，另可独立检索 2026 年全国 883 种本科专业。
+**教学演示抽样数据，非真实统计**，未穷尽全国 845 种本科专业。
 
 ## 本地开发
 

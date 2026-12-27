@@ -11,8 +11,6 @@
  *
  * 多实例限制：这是单进程内存态，不适用多副本部署；生产/创空间请用环境变量或平台 Secrets。
  */
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import { PROVIDERS, resolveProvider, maskToken } from './providers';
 
 export type ConfigSource = 'demo' | 'runtime' | 'env' | 'none';
@@ -67,12 +65,6 @@ export function clearRuntimeSettings(): void {
   store().settings = null;
 }
 
-export function runtimeConfigActionsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.RUNTIME_CONFIG_ENABLED === 'true') return true;
-  if (env.RUNTIME_CONFIG_ENABLED === 'false') return false;
-  return env.NODE_ENV !== 'production';
-}
-
 /** 当前配置从哪来：DEMO_MODE 强制离线 > 网页运行时 > 环境变量 > 本地引擎 */
 export function configSource(): ConfigSource {
   if (process.env.DEMO_MODE === 'true') return 'demo';
@@ -85,53 +77,6 @@ const PROVIDER_IDS = ['modelscope', 'deepseek', 'zhipu', 'qwen', 'openai', 'cust
 
 /** 明显的模板占位符 / 说明文字，避免把示例值当成真密钥保存 */
 const PLACEHOLDER = /[一-龥\s]|你的|请填|YOUR|your_|placeholder|xxx|<|>/i;
-
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
-
-export function privateAddress(address: string): boolean {
-  const ip = address.replace(/^\[|\]$/g, '').toLowerCase();
-  if (ip === '::' || ip === '::1') return true;
-  if (ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe8') || ip.startsWith('fe9') || ip.startsWith('fea') || ip.startsWith('feb')) return true;
-  if (ip.startsWith('::ffff:')) return privateAddress(ip.slice(7));
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || a >= 224
-      || (a === 100 && b >= 64 && b <= 127)
-      || (a === 169 && b === 254)
-      || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && b === 168)
-      || (a === 198 && (b === 18 || b === 19));
-  }
-  return false;
-}
-
-export async function validateEndpointSecurity(baseUrl: string): Promise<string | null> {
-  const url = new URL(baseUrl);
-  if (LOOPBACK_HOSTS.has(url.hostname)) return null;
-  if (isIP(url.hostname)) return privateAddress(url.hostname) ? 'Base URL 不允许指向内网、环回或保留地址' : null;
-  try {
-    const records = await lookup(url.hostname, { all: true, verbatim: true });
-    return records.some((record) => privateAddress(record.address))
-      ? 'Base URL 的 DNS 解析结果包含内网、环回或保留地址'
-      : null;
-  } catch {
-    return 'Base URL 域名无法解析';
-  }
-}
-
-export function prepareSettingsUpdate(raw: unknown, existing: RuntimeSettings | null): ValidationResult {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: '请求体格式错误' };
-  const next = { ...(raw as Record<string, unknown>) };
-  if (typeof next.apiKey !== 'string' || !next.apiKey.trim()) {
-    const provider = typeof next.provider === 'string' ? next.provider.trim().toLowerCase() : '';
-    const baseUrl = typeof next.baseUrl === 'string' ? next.baseUrl.trim().replace(/\/+$/, '') : '';
-    const sameEndpoint = existing && provider === existing.provider
-      && baseUrl === existing.baseUrl.replace(/\/+$/, '');
-    if (!sameEndpoint) return { ok: false, error: '更换服务商或 Base URL 时必须重新输入 API Key' };
-    next.apiKey = existing.apiKey;
-  }
-  return validateSettings(next);
-}
 
 export interface ValidationResult {
   ok: boolean;
@@ -171,9 +116,6 @@ export function validateSettings(raw: unknown): ValidationResult {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     return { ok: false, error: '仅支持 http / https 协议' };
-  }
-  if (!loopback && isIP(url.hostname) && privateAddress(url.hostname)) {
-    return { ok: false, error: 'Base URL 不允许指向内网、环回或保留地址' };
   }
 
   const model = typeof b.model === 'string' ? b.model.trim() : '';

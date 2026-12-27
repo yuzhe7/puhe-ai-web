@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import Study, { type FocusGroup } from './Study';
-import { recordMeta, type Profile, type RecordMeta } from '@/lib/public-profile';
+import { recordMeta, type RecordMeta } from '@/lib/record-meta';
+import type { Profile } from '@/lib/public-profile';
 import s from './desk.module.css';
 
 const GENERIC = new Set(['数据', '分析', '处理', '管理', '技术', '系统', '工程', '能力', '基础', '方法', '应用', '开发', '设计', '优化', '治理', '合规', '智能', '服务', '平台', '工具', '流程', '模型', '算法', '网络', '安全', '信息', '计算', '软件', '硬件', '测试', '运维', '产品', '运营', '营销', '沟通', '文档', '规范', '项目', '团队', '学习', '本科', '及以上', '专业']);

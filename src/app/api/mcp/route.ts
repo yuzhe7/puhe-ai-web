@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { tools, runTool } from '@/lib/ai/tools';
 import { retrieve } from '@/lib/rag';
-import { safeString, validScope, checkRateLimit, clientIp, rateLimitResponse } from '@/lib/validation';
+import { safeString, checkRateLimit, clientIp, rateLimitResponse } from '@/lib/validation';
 
 export const runtime = 'nodejs';
 
@@ -41,7 +41,7 @@ async function handle(req: NextRequest) {
       const args: Record<string, unknown> = Object.entries(rawArgs).length <= 20 && JSON.stringify(rawArgs).length <= 4000 ? rawArgs : {};
       const t = tools.find((x) => x.name === name);
       if (!t) return fail(-32602, `未知工具：${name}`);
-      const out = runTool(name, args, validScope(args.scope));
+      const out = runTool(name, args);
       return ok({ content: [{ type: 'text', text: out.content }], isError: false, structuredContent: { summary: out.summary, card: out.card || null } });
     }
     case 'resources/list':

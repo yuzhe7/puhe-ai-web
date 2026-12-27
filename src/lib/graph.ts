@@ -4,10 +4,9 @@
  * 对应项目书 5.4 节：
  *   S(A,B) = 0.3 × J(A,B) + 0.4 × K(A,B) + 0.3 × G(A,B)
  */
-import { majors, courses, knowledgePoints, jobs, skills, competencies } from './dataset';
-import { coursesInScope, majorsInScope } from './data-scope';
-import type { DataScope } from './data-scope';
-import type { GraphPayload, SimilarityCell, GapItem, Layer, Side, Competency, Major, Job, KnowledgePoint } from './types';
+import { majors, curatedMajors, courses, knowledgePoints, jobs, skills, competencies } from './dataset';
+import { GATE_NAME } from './catalog-extension';
+import type { GraphPayload, SimilarityCell, GapItem, Layer, Side, GraphScope, Competency, Major, Job, KnowledgePoint } from './types';
 
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
 
@@ -17,20 +16,34 @@ const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
  * 不缓存会造成 buildGraph('macro') 与自动寻优的明显卡顿。
  */
 const CACHE_LIMIT = 30000;
+// 规范知识点的 aliases 数组引用集合：绝大多数调用传入的是 knowledgePoints 内的同一引用，
+// 走二级 Map 零字符串拼接，避免原字符串键拼接触发 3 万上限全清悬崖。
+const canonicalAliasRefs = new Set(knowledgePoints.map((k) => k.aliases));
+const alignCanonicalCache = new Map<string, Map<string, number>>();
 const alignCache = new Map<string, number>();
 const topologyCache = new Map<string, number[]>();
 const majorKpCache = new Map<string, KnowledgePoint[]>();
-const similarityCache = new Map<DataScope, SimilarityCell[]>();
-const graphCache = new Map<string, GraphPayload>();
+let similarityCache: SimilarityCell[] | null = null;
+let pairSimLookup: Map<string, SimilarityCell> | null = null;
+const pairSimCache = new Map<string, SimilarityCell>();
+const topRiskCache = new Map<string, { other: string; score: number } | null>();
+const crossMatchCache = new Map<string, number>();
+const bigramCache = new Map<string, { list: string[]; map: Map<string, number>; len: number }>();
+const charCosineCache = new Map<string, Map<string, number>>();
 
 /** 仅供测试 / 数据热更新时清空缓存 */
 export function clearGraphCaches() {
+  alignCanonicalCache.clear();
   alignCache.clear();
   topologyCache.clear();
   majorKpCache.clear();
-  domainTextCache.clear();
-  similarityCache.clear();
-  graphCache.clear();
+  similarityCache = null;
+  pairSimLookup = null;
+  pairSimCache.clear();
+  topRiskCache.clear();
+  crossMatchCache.clear();
+  bigramCache.clear();
+  charCosineCache.clear();
 }
 
 /** 专业覆盖的知识点集合：图谱构建时会被 M×J 次重复扫描，先按专业缓存 */
@@ -92,16 +105,14 @@ export function topologySimilarity(a: string[], b: string[]): number {
   return clamp(cosine(topologyVector(a), topologyVector(b)));
 }
 
-/** 宏观维度：专业同质化综合评分。默认全量以兼容既有全目录分析，诊断 API 显式传入 school。 */
-export function similarityMatrix(scope: DataScope = 'all'): SimilarityCell[] {
+/** 宏观维度：专业同质化综合评分（精选样本全矩阵缓存，避免 883×883 首次计算卡顿） */
+export function similarityMatrix(): SimilarityCell[] {
   // 返回浅拷贝：避免调用方原地排序污染缓存（缓存数组对外只读）
-  const cached = similarityCache.get(scope);
-  if (cached) return cached.slice();
-  const scopedMajors = majorsInScope(scope);
+  if (similarityCache) return similarityCache.slice();
   const cells: SimilarityCell[] = [];
-  for (let i = 0; i < scopedMajors.length; i += 1) {
-    for (let j = i; j < scopedMajors.length; j += 1) {
-      const A = scopedMajors[i], B = scopedMajors[j];
+  for (let i = 0; i < curatedMajors.length; i += 1) {
+    for (let j = i; j < curatedMajors.length; j += 1) {
+      const A = curatedMajors[i], B = curatedMajors[j];
       const J = jaccard(A.courses, B.courses);
       const K = knowledgeOverlap(A.courses, B.courses);
       const G = topologySimilarity(A.courses, B.courses);
@@ -114,63 +125,88 @@ export function similarityMatrix(scope: DataScope = 'all'): SimilarityCell[] {
       });
     }
   }
-  similarityCache.set(scope, cells);
+  similarityCache = cells;
   return cells.slice();
 }
 
-export function pairSimilarity(aName: string, bName: string, scope: DataScope = 'all'): SimilarityCell {
-  const found = similarityMatrix(scope).find(
-    (c) => (c.a === aName && c.b === bName) || (c.a === bName && c.b === aName),
-  );
-  return found || { a: aName, b: bName, jaccard: 0, knowledgeOverlap: 0, topology: 0, score: 0 };
+function cellOf(A: Major, B: Major): SimilarityCell {
+  const J = jaccard(A.courses, B.courses);
+  const K = knowledgeOverlap(A.courses, B.courses);
+  const G = topologySimilarity(A.courses, B.courses);
+  return {
+    a: A.name, b: B.name,
+    jaccard: +J.toFixed(3),
+    knowledgeOverlap: +K.toFixed(3),
+    topology: +G.toFixed(3),
+    score: +(0.3 * J + 0.4 * K + 0.3 * G).toFixed(3),
+  };
+}
+
+/** 任意两个专业（含目录推算）的按需同质化评分 */
+export function pairSimilarity(aName: string, bName: string): SimilarityCell {
+  if (!pairSimLookup) {
+    pairSimLookup = new Map();
+    for (const c of similarityCache || similarityMatrix()) {
+      const k1 = `${c.a}\u0001${c.b}`, k2 = `${c.b}\u0001${c.a}`;
+      if (!pairSimLookup.has(k1)) pairSimLookup.set(k1, c);
+      if (!pairSimLookup.has(k2)) pairSimLookup.set(k2, c);
+    }
+  }
+  const key = `${aName}\u0001${bName}`;
+  const found = pairSimLookup.get(key);
+  if (found) return found;
+  const cached = pairSimCache.get(key);
+  if (cached) return cached;
+  const A = majors.find((m) => m.name === aName);
+  const B = majors.find((m) => m.name === bName);
+  const out = A && B ? cellOf(A, B) : { a: aName, b: bName, jaccard: 0, knowledgeOverlap: 0, topology: 0, score: 0 };
+  pairSimCache.set(key, out);
+  return out;
+}
+
+/** 任一专业在精选样本中的最高同质化对象。
+ *  目录推算专业限定同门类优先，避免「阿尔巴尼亚语 ↔ 大数据管理与应用」这类跨门类虚高。 */
+export function topRiskOf(name: string, gate?: string): { other: string; score: number } | null {
+  const key = `${name}::${gate || ''}`;
+  if (topRiskCache.has(key)) return topRiskCache.get(key)!;
+  if (!gate) {
+    // 取全部同伴中同质化分数最高者，而非矩阵里最先出现的一条；同分仍保留首次出现者
+    let hit: SimilarityCell | null = null;
+    for (const c of similarityMatrix()) {
+      if ((c.a === name || c.b === name) && c.a !== c.b && (!hit || c.score > hit.score)) hit = c;
+    }
+    if (hit) {
+      const best = { other: hit.a === name ? hit.b : hit.a, score: hit.score };
+      topRiskCache.set(key, best);
+      return best;
+    }
+  }
+  const A = majors.find((m) => m.name === name);
+  let best: { other: string; score: number } | null = null;
+  if (A) {
+    // 同门类无精选样本时返回 null（如实表示无同类可比），不跨门类硬凑对比对象
+    const pool = gate ? curatedMajors.filter((m) => m.code.slice(0, 2) === gate) : curatedMajors;
+    for (const B of pool) {
+      if (B.name === name) continue;
+      const s = cellOf(A, B).score;
+      if (!best || s > best.score) best = { other: B.name, score: s };
+    }
+  }
+  topRiskCache.set(key, best);
+  return best;
 }
 
 /* ----------------------------------------------------------- 中观：能力偏差 */
 
-export type CompetencyState = '证据不足' | '高度匹配' | '部分匹配' | '培养不足' | '过度培养';
+export type CompetencyState = '高度匹配' | '部分匹配' | '培养不足' | '过度培养';
 export interface CompetencyRow extends Competency {
   gap: number;
   state: CompetencyState;
   suggestion: string;
 }
 
-const evidenceTerms = [
-  /原理|基础|数学|理论|结构|算法|工程|系统|模型/,
-  /分析|问题|检测|诊断|评估|排查|计算/,
-  /设计|开发|方案|编程|实现|优化|构建/,
-  /实验|试验|研究|论文|仿真|验证|调研/,
-  /工具|软件|技术|应用|平台|编程|数据库|python|java|git|cad|bim|ai|sql/i,
-  /安全|社会|责任|政策|风险|法律|公共/,
-  /环境|节能|可持续|生态|绿色|碳|能源/,
-  /规范|职业|伦理|合规|标准|道德|法规/,
-  /协作|团队|协同|合作|组织/,
-  /表达|交流|文档|沟通|写作|报告|汇报/,
-  /项目|管理|成本|预算|进度|质量/,
-  /学习能力|终身|自主学习|持续学习|前沿|创新|新技术/,
-];
-
-function relevantJobs(major: Major) {
-  return jobs.map(j=>({j,score:crossSideMatch(major,j)}))
-    .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(x=>x.j);
-}
-
-export function competencyDiagnosis(majorName?: string): CompetencyRow[] {
-  const major = majors.find(m=>m.name===majorName);
-  const supply = major ? [...major.objectives, ...courses.filter(c=>major.courses.includes(c.name)).map(c=>[c.name,...c.knowledgePoints].join(' '))] : [];
-  const demand = major ? relevantJobs(major) : [];
-  return competencies.map((base,index) => {
-    let c = base;
-    if (major) {
-      const pattern = evidenceTerms[index];
-      const hits = supply.filter(s=>pattern.test(s));
-      const matches = demand.filter(j=>pattern.test([j.jd,...j.skills].join(' ')));
-      c = {...base, schoolWeight: Math.round(100*hits.length/Math.max(1,supply.length)),
-        industryWeight: Math.round(100*matches.length/Math.max(1,demand.length)),
-        evidence: major.name+' · 目标及课程 '+hits.length+'/'+supply.length+'（'+(hits.slice(0,2).map(s=>s.split(' ')[0]).join('、')||'未命中')+'） · 相关岗位 '+matches.length+'/'+demand.length+'（'+(matches.map(j=>j.title).join('、')||'未命中')+'）'};
-      if (!demand.length || !supply.length || (!hits.length && !matches.length)) {
-        return {...c,gap:0,state:'证据不足',suggestion:'请补充对应培养目标、课程大纲或岗位描述后复核。'};
-      }
-    }
+export function competencyDiagnosis(): CompetencyRow[] {
+  return competencies.map((c) => {
     const gap = c.industryWeight - c.schoolWeight;
     let state: CompetencyState;
     if (gap >= 20) state = '培养不足';
@@ -182,7 +218,7 @@ export function competencyDiagnosis(majorName?: string): CompetencyRow[] {
       : state === '过度培养'
         ? `「${c.name}」校内覆盖充分而产业侧需求偏低，可适度压缩理论学时并转向应用情境`
         : `维持现有覆盖，建议补充过程性评价证据`;
-    return { ...c, gap, state, suggestion: major ? '文本命中差异仅供初筛，需核对课程目标和岗位原文。' : suggestion };
+    return { ...c, gap, state, suggestion };
   });
 }
 
@@ -197,18 +233,48 @@ export function bigrams(s: string): string[] {
   return out;
 }
 
-export function charCosine(a: string, b: string): number {
-  const A = bigrams(a), B = bigrams(b);
-  if (!A.length || !B.length) return 0;
+function bigramProfile(s: string): { list: string[]; map: Map<string, number>; len: number } {
+  const hit = bigramCache.get(s);
+  if (hit) return hit;
+  const list = bigrams(s);
   const map = new Map<string, number>();
-  A.forEach((x) => map.set(x, (map.get(x) || 0) + 1));
-  let dot = 0, nb = 0;
-  B.forEach((x) => {
-    const v = map.get(x) || 0;
-    if (v) { dot += v; map.set(x, v - 1); }
-    nb += 1;
-  });
-  return clamp(dot / Math.sqrt(A.length * nb));
+  list.forEach((x) => map.set(x, (map.get(x) || 0) + 1));
+  const out = { list, map, len: list.length };
+  if (bigramCache.size >= 60000) {
+    // 淘汰最早的少量键，避免全量 clear 造成毛刺
+    const it = bigramCache.keys();
+    for (let i = 0; i < 10000; i++) { const k = it.next().value; if (k === undefined) break; bigramCache.delete(k); }
+  }
+  bigramCache.set(s, out);
+  return out;
+}
+
+export function charCosine(a: string, b: string): number {
+  const inner = charCosineCache.get(a);
+  const cached = inner?.get(b);
+  if (cached !== undefined) return cached;
+  const A = bigramProfile(a), B = bigramProfile(b);
+  let out = 0;
+  if (A.len && B.len) {
+    // 严格复刻原版逐项扣减语义（含原版 dot += v 再 v-1 的整数行为），只省去重复 bigram 切分与建表开销
+    const rem = new Map(A.map);
+    let dot = 0;
+    for (let i = 0; i < B.list.length; i += 1) {
+      const x = B.list[i];
+      const v = rem.get(x) || 0;
+      if (v) { dot += v; rem.set(x, v - 1); }
+    }
+    out = clamp(dot / Math.sqrt(A.len * B.len));
+  }
+  if (charCosineCache.size >= 8000 && !inner) {
+    const oldest = charCosineCache.keys().next().value;
+    if (oldest !== undefined) charCosineCache.delete(oldest);
+  }
+  const bucket = inner || new Map<string, number>();
+  if (bucket.size >= 30000) bucket.clear();
+  bucket.set(b, out);
+  if (!inner) charCosineCache.set(a, bucket);
+  return out;
 }
 
 /** 跨域语义对齐分数：别名精确命中 > 别名相似度 > 字面相似度 > 技能词频先验 */
@@ -217,9 +283,12 @@ const ALIGN_RULES: [RegExp, RegExp, number][] = [
   [/面向对象|类与对象|继承/, /Java|面向对象|OOP|后端/, 0.82],
   [/大语言模型|知识表示|Transformer/, /大模型|LLM|RAG|深度学习|知识图谱/, 0.9],
   [/软件测试|持续集成|版本控制/, /自动化测试|CI|Git|DevOps|测试开发/, 0.88],
-  [/数据清洗|SQL|索引/, /ETL|数据|SQL|数据库/, 0.85],
+  // 注意：ra 不能写宽泛的「索引」，否则「树与二叉树」的别名「索引树」（B+树数据结构）会被误判为 SQL 索引技能；
+  // rb 也不能只写「数据」，否则「临床数据处理 / 健康大数据分析」等任何带数据二字的技能都会白拿 0.85 底分。
+  [/数据清洗|数据预处理/, /ETL|数据清洗|数据预处理/, 0.85],
+  [/SQL优化|慢查询|复杂查询|事务隔离|索引调优/, /SQL|数据库/, 0.82],
   [/前端框架|HTML|REST/, /React|Vue|组件化|接口|API/, 0.86],
-  [/BIM|GIS|无人机|空间信息|空间分析|地理空间|时空/, /BIM|GIS|航测|数字孪生|空间信息|空间分析|地理空间|时空/, 0.9],
+  [/BIM|GIS|无人机|空间/, /BIM|GIS|航测|数字孪生|空间/, 0.9],
   // 芯片 / 半导体
   [/半导体|MOS|光刻|Verilog|EDA|时序|载流子/, /芯片|IC设计|EDA|半导体|封测|RTL/, 0.92],
   // 网络空间安全
@@ -230,9 +299,8 @@ const ALIGN_RULES: [RegExp, RegExp, number][] = [
   [/飞控|姿态|航迹|路径规划|空域|遥感|GNSS|时空索引/, /无人机|飞控|低空|遥感|北斗|时空/, 0.9],
   // 医疗健康
   [/医学影像|生理信号|电子病历|医疗器械|临床|护理|口腔/, /医学影像AI|临床数据|健康大数据|医疗器械|辅助诊断/, 0.9],
-  // 数字经济 / 金融科技（拆成两组，避免「数据治理」串到「AIGC / 数字营销」拿满分）
-  [/智能风控|支付清算|量化|财务报表/, /金融科技|风控|量化|投研/, 0.88],
-  [/数据治理|数据确权|数据估值/, /数据资产|数据治理/, 0.86],
+  // 数字经济 / 金融科技
+  [/智能风控|支付清算|量化|数据治理|数据确权|用户增长|财务报表/, /金融科技|数据资产|AIGC|数字营销|风控/, 0.88],
   // 智能制造
   [/机器人运动学|示教|MES|柔性产线|工业数据采集|数字孪生|机器视觉/, /工业机器人|机器视觉|数字孪生|智能制造|SCADA/, 0.9],
   // 工业软件 / 仿真
@@ -248,106 +316,45 @@ const ALIGN_RULES: [RegExp, RegExp, number][] = [
   [/知识产权法|合同法|民法/, /法律合规|知识产权/, 0.86],
 ];
 
-/**
- * 泛化词：单独出现不构成语义证据，也不允许作为「别名包含」的判定依据。
- * 修复前任何「别名 ⊆ 技能名」都直接给 0.94，导致
- * 「合同法」的别名「合规」命中「数据合规与隐私保护」=0.94、
- * 「Numpy与Pandas」的别名「数据处理」命中「临床数据处理」=0.94 —— 匹配排序被通用词污染。
- */
-const GENERIC_ALIGN_TERMS = new Set([
-  '数据', '分析', '处理', '数据处理', '管理', '技术', '系统', '工程', '能力', '基础',
-  '方法', '应用', '开发', '设计', '优化', '治理', '合规', '智能', '服务', '平台',
-  '工具', '流程', '模型', '算法', '网络', '安全', '信息', '计算', '软件', '硬件',
-  '测试', '运维', '产品', '运营', '营销', '沟通', '文档', '规范', '项目', '团队', '学习',
-]);
-
-/**
- * 别名包含判定（替代原先的硬编码 0.94）：
- * 要求别名足够具体（中文 ≥3 字且非泛化词），并按「覆盖技能名的比例」线性给分，
- * 覆盖率越低说明只是技能名里的一小段通用词，不应获得高分。
- */
-function containmentScore(alias: string, skillName: string): number {
-  const a = alias.trim();
-  const s = skillName.trim();
-  if (!a || !s) return 0;
-  const latin = /^[\x20-\x7e]+$/.test(a);
-  if (latin ? a.length < 2 : a.length < 3) return 0;
-  if (!latin && GENERIC_ALIGN_TERMS.has(a)) return 0;
-  const hit = s.includes(a) ? a : (a.includes(s) ? s : '');
-  if (!hit) return 0;
-  const cover = hit.length / Math.max(a.length, s.length);
-  if (cover < 0.5) return 0;
-  return +(0.5 + 0.44 * cover).toFixed(3);
-}
-
-/**
- * 规则命中词提取：原来用 `ra.test(haystack) && rb.test(skillName)` 做「两侧任一词命中即给满分」，
- * 导致规则 [/数据清洗|SQL|索引/, /ETL|数据|SQL|数据库/] 只要技能名里出现「数据」就拿到 0.85，
- * 「临床数据处理」「健康大数据分析」等医疗技能因此全部贴到「树与二叉树 / 数据清洗」上。
- * 现在两侧都必须命中「非泛化、≥2 字」的具体词，且按命中词长度折算具体性。
- */
-const globalRuleCache = new Map<RegExp, RegExp>();
-
-function ruleMatches(re: RegExp, text: string): string[] {
-  let g = globalRuleCache.get(re);
-  if (!g) {
-    g = new RegExp(re.source, 'g');
-    globalRuleCache.set(re, g);
-  }
-  g.lastIndex = 0;
-  const out: string[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = g.exec(text)) !== null) {
-    if (m[0].length >= 2 && !GENERIC_ALIGN_TERMS.has(m[0])) out.push(m[0]);
-    if (g.lastIndex === m.index) g.lastIndex += 1; // 防御零宽匹配死循环
-    if (out.length > 8) break;
-  }
-  return out;
-}
-
 export function alignScore(kpName: string, aliases: string[], skillName: string): number {
-  const key = `${kpName}\u0001${aliases.join('\u0002')}\u0001${skillName}`;
-  const cached = alignCache.get(key);
-  if (cached !== undefined) return cached;
-
-  // 同名 / 同义名为强证据：原实现只走 charCosine × 0.6，完全同名也只有 0.6，
-  // 导致「继电保护整定」这类精确对齐反而输给靠规则蹭分的跨域岗位。
-  if (kpName === skillName || aliases.includes(skillName)) {
-    alignCache.set(key, 1);
-    return 1;
+  if (canonicalAliasRefs.has(aliases)) {
+    const bucket = alignCanonicalCache.get(kpName);
+    const cached = bucket?.get(skillName);
+    if (cached !== undefined) return cached;
+    const result = computeAlign(kpName, aliases, skillName);
+    const next = bucket || new Map<string, number>();
+    next.set(skillName, result);
+    alignCanonicalCache.set(kpName, next);
+    return result;
   }
-
-  let best = charCosine(kpName, skillName) * 0.6;
-  aliases.forEach((alias) => {
-    best = Math.max(best, charCosine(alias, skillName) * 0.95);
-    best = Math.max(best, containmentScore(alias, skillName));
-  });
-  const haystack = kpName + aliases.join('');
-  ALIGN_RULES.forEach(([ra, rb, score]) => {
-    const left = ruleMatches(ra, haystack);
-    if (!left.length) return;
-    const right = ruleMatches(rb, skillName);
-    if (!right.length) return;
-    const longest = Math.max(...left.map((t) => t.length)) + Math.max(...right.map((t) => t.length));
-    const specificity = Math.min(1, longest / 8);
-    best = Math.max(best, score * (0.85 + 0.15 * specificity));
-  });
-  const result = +best.toFixed(3);
-  if (alignCache.size >= CACHE_LIMIT) alignCache.clear();
-  alignCache.set(key, result);
+  // 非规范别名数组（少数外部自定义调用）：保留含别名内容的精确键，分批淘汰而非全清
+  const customKey = kpName + '\u0001' + aliases.join('\u0002') + '\u0001' + skillName;
+  const cached = alignCache.get(customKey);
+  if (cached !== undefined) return cached;
+  const result = computeAlign(kpName, aliases, skillName);
+  if (alignCache.size >= CACHE_LIMIT) {
+    const it = alignCache.keys();
+    for (let i = 0; i < 5000; i += 1) { const k = it.next().value; if (k === undefined) break; alignCache.delete(k); }
+  }
+  alignCache.set(customKey, result);
   return result;
 }
 
-/**
- * 知识点缺口。
- * @param opts.hours 课程总学时覆盖值（沙盘改革后学时）。传入时按比例缩放各知识点学时，
- *   使「改学时 → 覆盖度 → 缺口判定」形成闭环；不传则按课程登记学时计算（与历史行为一致）。
- */
-export function knowledgeGaps(courseName: string, opts?: { hours?: number; scope?: DataScope }): GapItem[] {
-  if (opts?.scope && !coursesInScope(opts.scope).some((c) => c.name === courseName)) return [];
+function computeAlign(kpName: string, aliases: string[], skillName: string): number {
+  let best = charCosine(kpName, skillName) * 0.6;
+  aliases.forEach((alias) => {
+    best = Math.max(best, charCosine(alias, skillName) * 0.95);
+    if (skillName.includes(alias) || alias.includes(skillName)) best = Math.max(best, 0.94);
+  });
+  const haystack = kpName + aliases.join('');
+  ALIGN_RULES.forEach(([ra, rb, score]) => {
+    if (ra.test(haystack) && rb.test(skillName)) best = Math.max(best, score);
+  });
+  return +best.toFixed(3);
+}
+export function knowledgeGaps(courseName: string): GapItem[] {
   const course = courses.find((c) => c.name === courseName);
   if (!course) return [];
-  const ratio = opts?.hours !== undefined && course.hours > 0 ? Math.max(0, opts.hours) / course.hours : 1;
   const skillVec = skills.map((s) => ({ name: s.name, demand: s.demand, aliases: s.aliases }));
   const items: GapItem[] = course.knowledgePoints.flatMap((name) => {
     // 防御：课程引用了未登记的孤立知识点时不抛异常，直接跳过并在诊断结果中缺失
@@ -361,28 +368,22 @@ export function knowledgeGaps(courseName: string, opts?: { hours?: number; scope
     const demand = matches.length
       ? Math.round(matches.reduce((acc, s) => acc + s.demand * s.sim, 0) / matches.reduce((acc, s) => acc + s.sim, 0))
       : kp.industryDemand;
-    // 改革后学时按比例摊到各知识点，覆盖率随课时变化
-    const kpHours = ratio === 0 ? 0 : Math.max(1, Math.round(kp.hours * ratio));
-    const coverage = clamp(kpHours / 10);
+    const coverage = clamp(kp.hours / 10);
     let label: GapItem['label'];
     let reason: string;
     if (demand >= 75 && coverage < 0.65) {
-      label = '应加强'; reason = `产业需求强度 ${demand}，当前仅 ${kpHours} 学时，建议增加课时并引入产业案例/实践环节`;
+      label = '应加强'; reason = `产业需求强度 ${demand}，当前仅 ${kp.hours} 学时，建议增加课时并引入产业案例/实践环节`;
     } else if (demand >= 75 && coverage >= 0.65 && kp.trend === 'up') {
       label = '应加强'; reason = `产业需求强度 ${demand} 且处于上升趋势，建议升级教学内容至工程化用法`;
     } else if (demand <= 38) {
-      label = '可精简'; reason = `产业需求强度仅 ${demand}（${kp.trend === 'down' ? '衰退技能' : '低频'}），建议压缩 ${Math.max(2, Math.round(kpHours * 0.3))} 学时`;
+      label = '可精简'; reason = `产业需求强度仅 ${demand}（${kp.trend === 'down' ? '衰退技能' : '低频'}），建议压缩 ${Math.max(2, Math.round(kp.hours * 0.3))} 学时`;
     } else {
-      label = '保持'; reason = `产业需求 ${demand}，教学覆盖 ${kpHours} 学时，供需基本平衡`;
+      label = '保持'; reason = `产业需求 ${demand}，教学覆盖 ${kp.hours} 学时，供需基本平衡`;
     }
     return [{
-      name, course: courseName, hours: kpHours, demand,
+      name, course: courseName, hours: kp.hours, demand,
       coverage: +coverage.toFixed(2), label, reason,
-      // 收紧对齐算法后，部分知识点确实找不到 ≥0.32 的高置信技能，此时如实说明推算依据，
-      // 而不是留一条空证据让界面显示「—」。
-      evidence: matches.length
-        ? matches.map((m) => `${m.name}（对齐度 ${m.sim}）`)
-        : [`无高置信度技能对齐，按知识点登记的需求强度 ${kp.industryDemand} 推算`],
+      evidence: matches.map((m) => `${m.name}（对齐度 ${m.sim}）`),
     }];
   });
   // 应新增：产业侧高频技能，且与本课程领域相关，但课程知识体系未覆盖
@@ -429,16 +430,12 @@ export const sideNames: Record<Side, string> = {
   demand: '产业需求侧',
 };
 
-export function buildGraph(layer: Layer, sides: Side[] = ['supply', 'demand'], focusMajor = '计算机科学与技术', scope: DataScope = 'all'): GraphPayload {
-  const cacheKey = `${scope}\u0001${layer}\u0001${[...sides].sort().join(',')}\u0001${focusMajor}`;
-  const cached = graphCache.get(cacheKey);
-  if (cached) return {
-    nodes: cached.nodes.map((n) => ({ ...n, meta: { ...n.meta } })),
-    links: cached.links.map((l) => ({ ...l })),
-    categories: cached.categories.map((c) => ({ ...c })),
-  };
-  const scopedMajors = majorsInScope(scope);
-  const scopedCourses = coursesInScope(scope);
+export function buildGraph(
+  layer: Layer,
+  sides: Side[] = ['supply', 'demand'],
+  focusMajor = '计算机科学与技术',
+  scope: GraphScope = 'focus',
+): GraphPayload {
   const categories = [
     { name: '专业', color: '#3461f4' },
     { name: '课程', color: '#5b8def' },
@@ -453,67 +450,149 @@ export function buildGraph(layer: Layer, sides: Side[] = ['supply', 'demand'], f
   const addLink = (l: GraphPayload['links'][number]) => {
     if (nodeMap.has(l.source) && nodeMap.has(l.target) && l.source !== l.target) links.push(l);
   };
-  const focus = scopedMajors.find((m) => m.name === focusMajor) || scopedMajors[0];
+  const focus = majors.find((m) => m.name === focusMajor) || majors[0];
 
   if (layer === 'macro') {
+    // 全目录 883 种专业不可一次铺满力导向图：按门类均衡取代表，保留「大网」观感又可控
+    const courseByName = new Map(courses.map((c) => [c.name, c]));
+    const gate = focus.code.slice(0, 2);
+    const curatedSet = new Set(curatedMajors.map((m) => m.name));
+    let scopeMajors: Major[];
+    if (scope === 'balanced') {
+      const perGate = 6;
+      scopeMajors = Object.keys(GATE_NAME).sort().flatMap((g) => {
+        const pool = majors.filter((m) => m.code.slice(0, 2) === g);
+        const cur = pool.filter((m) => curatedSet.has(m.name));
+        const rest = pool.filter((m) => !curatedSet.has(m.name));
+        return [...cur, ...rest].slice(0, perGate);
+      });
+      if (!scopeMajors.some((m) => m.name === focus.name)) scopeMajors.unshift(focus);
+    } else if (scope === 'gate') {
+      const sameGate = majors.filter((m) => m.code.slice(0, 2) === gate);
+      scopeMajors = [
+        ...sameGate.filter((m) => curatedSet.has(m.name)),
+        ...sameGate.filter((m) => !curatedSet.has(m.name)),
+      ].slice(0, 24);
+      if (!scopeMajors.some((m) => m.name === focus.name)) scopeMajors.unshift(focus);
+    } else if (scope === 'curated') {
+      scopeMajors = curatedMajors.slice(0, 32);
+      if (!scopeMajors.some((m) => m.name === focus.name)) scopeMajors.unshift(focus);
+    } else {
+      // 聚焦邻域：聚焦专业 + 同门类相似度最高的 6 个对照专业
+      const pool = majors.filter((m) => m.code.slice(0, 2) === gate && m.name !== focus.name);
+      const ordered = [
+        ...pool.filter((m) => curatedSet.has(m.name)),
+        ...pool.filter((m) => !curatedSet.has(m.name)),
+      ].slice(0, 48);
+      const peers = ordered
+        .map((m) => ({ m, score: pairSimilarity(focus.name, m.name).score }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 6)
+        .map((x) => x.m);
+      scopeMajors = [focus, ...peers];
+    }
+
+    const selectedCourseNames = new Set<string>();
+    if (scope === 'focus') {
+      focus.courses.forEach((cn) => selectedCourseNames.add(cn));
+    } else {
+      const freq = new Map<string, number>();
+      scopeMajors.forEach((m) => m.courses.forEach((cn) => freq.set(cn, (freq.get(cn) || 0) + 1)));
+      Array.from(freq.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, scope === 'balanced' ? 72 : 32)
+        .forEach(([cn]) => selectedCourseNames.add(cn));
+    }
+
     if (sides.includes('supply')) {
-      scopedMajors.forEach((m) => addNode({
+      scopeMajors.forEach((m) => addNode({
         id: `m:${m.id}`, name: m.name, category: 0, side: 'supply', layer,
-        value: m.students, symbolSize: 26 + Math.sqrt(m.students) / 2,
+        value: m.students, symbolSize: m.name === focus.name ? 42 : curatedSet.has(m.name) ? 26 : 20,
         meta: { 类型: '专业', 学院: m.college, '在校生': m.students, '课程数': m.courses.length },
       }));
-      scopedCourses.forEach((c) => addNode({
-        id: `c:${c.id}`, name: c.name, category: 1, side: 'supply', layer,
-        value: c.hours, symbolSize: 12 + c.hours / 16,
-        meta: { 类型: '课程', 学分: c.credits, 学时: c.hours, 类别: c.category },
-      }));
-      scopedMajors.forEach((m) => m.courses.forEach((cn) => {
-        const c = courses.find((x) => x.name === cn);
-        if (c) addLink({ source: `m:${m.id}`, target: `c:${c.id}`, relation: '包含', weight: 1, layer });
+      selectedCourseNames.forEach((cn) => {
+        const c = courseByName.get(cn);
+        if (!c) return;
+        addNode({
+          id: `c:${c.id}`, name: c.name, category: 1, side: 'supply', layer,
+          value: c.hours, symbolSize: 10 + Math.min(6, c.hours / 24),
+          meta: { 类型: '课程', 学分: c.credits, 学时: c.hours, 类别: c.category },
+        });
+      });
+      scopeMajors.forEach((m) => m.courses.forEach((cn) => {
+        const c = courseByName.get(cn);
+        if (c && nodeMap.has(`c:${c.id}`)) addLink({ source: `m:${m.id}`, target: `c:${c.id}`, relation: '包含', weight: 1, layer });
       }));
     }
+
     if (sides.includes('demand')) {
-      const groups = Array.from(new Set(jobs.map((j) => j.industry)));
-      groups.forEach((g) => addNode({
-        id: `g:${g}`, name: `${g}岗位群`, category: 4, side: 'demand', layer,
-        value: jobs.filter((j) => j.industry === g).length, symbolSize: 30,
-        meta: { 类型: '岗位类别', 岗位数: jobs.filter((j) => j.industry === g).length },
-      }));
-      jobs.forEach((j) => {
+      // 只为范围内专业计算岗位匹配（带缓存），按聚焦专业优先排序取 Top 10
+      const scored = jobs.map((j) => {
+        const scores = scopeMajors.map((m) => crossSideMatch(m, j));
+        return { j, focusScore: crossSideMatch(focus, j), best: Math.max(...scores, 0) };
+      });
+      const topJobs = scored
+        .sort((a, b) => b.focusScore - a.focusScore || b.best - a.best)
+        .slice(0, scope === 'balanced' ? 24 : 10)
+        .map((x) => x.j);
+      const jobSet = new Set(topJobs.map((j) => j.id));
+      const groups = Array.from(new Set(topJobs.map((j) => j.industry)));
+      groups.forEach((g) => {
+        const members = topJobs.filter((j) => j.industry === g);
+        addNode({
+          id: `g:${g}`, name: `${g}岗位群`, category: 4, side: 'demand', layer,
+          value: members.length, symbolSize: 30,
+          meta: { 类型: '岗位类别', '图中岗位数': members.length },
+        });
+      });
+      topJobs.forEach((j) => {
         addNode({
           id: `j:${j.id}`, name: j.title, category: 4, side: 'demand', layer,
-          value: j.count, symbolSize: 16 + Math.sqrt(j.count) / 4,
-          meta: { 类型: '岗位', 模拟需求: j.count, 薪资: j.salary, 地区: j.region },
+          value: j.count, symbolSize: 14 + Math.min(8, Math.sqrt(j.count) / 4),
+          meta: { 类型: '岗位', 在招: j.count, 薪资: j.salary, 地区: j.region },
         });
-        addLink({ source: `g:${j.industry}`, target: `j:${j.id}`, relation: '归属', weight: 1, layer });
+        if (nodeMap.has(`g:${j.industry}`)) addLink({ source: `g:${j.industry}`, target: `j:${j.id}`, relation: '归属', weight: 1, layer });
       });
-      // 跨侧对齐：仅当前范围内的专业 ↔ 全国产业岗位（按技能匹配度）
-      scopedMajors.forEach((m) => jobs.forEach((j) => {
-        const score = crossSideMatch(m, j);
-        if (score >= 0.34) addLink({ source: `m:${m.id}`, target: `j:${j.id}`, relation: '产教对齐', weight: +score.toFixed(2), layer });
-      }));
+      // 跨侧对齐：只连范围内专业与图中岗位，限制每人最多 2 条，避免连线糊成一团
+      scopeMajors.forEach((m) => {
+        const ranked = topJobs
+          .map((j) => ({ j, score: crossSideMatch(m, j) }))
+          .filter((x) => x.score >= 0.34 && jobSet.has(x.j.id))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, m.name === focus.name ? 8 : scope === 'balanced' ? 3 : 2);
+        ranked.forEach(({ j, score }) => addLink({
+          source: `m:${m.id}`, target: `j:${j.id}`, relation: '产教对齐', weight: +score.toFixed(2), layer,
+        }));
+      });
     }
+
+    // 硬上限：任何范围下都保证力导向布局流畅
+    const MAX_NODES = scope === 'balanced' ? 220 : 90;
+    const MAX_LINKS = scope === 'balanced' ? 700 : 220;
+    if (nodeMap.size > MAX_NODES) {
+      const keep = Array.from(nodeMap.values()).slice(0, MAX_NODES).map((n) => n.id);
+      const keepSet = new Set(keep);
+      return { nodes: Array.from(nodeMap.values()).filter((n) => keepSet.has(n.id)), links: links.filter((l) => keepSet.has(l.source) && keepSet.has(l.target)).slice(0, MAX_LINKS), categories };
+    }
+    return { nodes: Array.from(nodeMap.values()), links: links.slice(0, MAX_LINKS), categories };
   }
 
   if (layer === 'meso') {
-    const dimensions = competencyDiagnosis(focus.name);
-    const relatedJobs = relevantJobs(focus);
     if (sides.includes('supply')) {
       addNode({ id: 'major:focus', name: focus.name, category: 0, side: 'supply', layer, value: 100, symbolSize: 42, meta: { 类型: '专业', 学院: focus.college } });
       focus.objectives.forEach((o, i) => {
         addNode({ id: `o:${i}`, name: o.length > 18 ? `${o.slice(0, 17)}…` : o, category: 3, side: 'supply', layer, value: 60, symbolSize: 20, meta: { 类型: '培养目标', 原文: o } });
         addLink({ source: 'major:focus', target: `o:${i}`, relation: '培养目标', weight: 1, layer });
       });
-      dimensions.forEach((c,index) => {
+      competencies.forEach((c) => {
         addNode({ id: `comp:${c.id}`, name: `${c.code}. ${c.name}`, category: 3, side: 'supply', layer, value: c.schoolWeight, symbolSize: 12 + c.schoolWeight / 6, meta: { 类型: '毕业要求', '校内覆盖度': c.schoolWeight, '产业需求度': c.industryWeight } });
-        focus.objectives.forEach((o,i)=>{
-          if(evidenceTerms[index].test(o)) addLink({source:`o:${i}`,target:`comp:${c.id}`,relation:'目标命中',weight:c.schoolWeight/100,layer});
-        });
+        const related = focus.objectives.findIndex((o) => /工具|团队|沟通|学习|设计|分析|规范|社会|环境|项目/.test(o) && o.length > 0);
+        addLink({ source: `o:${Math.max(0, related)}`, target: `comp:${c.id}`, relation: '支撑', weight: c.schoolWeight / 100, layer });
       });
     }
     if (sides.includes('demand')) {
-      relatedJobs.forEach((j) => {
-        addNode({ id: `j:${j.id}`, name: j.title, category: 4, side: 'demand', layer, value: j.count, symbolSize: 18 + Math.sqrt(j.count) / 5, meta: { 类型: '岗位', 模拟需求: j.count, 薪资: j.salary } });
+      jobs.slice(0, 7).forEach((j) => {
+        addNode({ id: `j:${j.id}`, name: j.title, category: 4, side: 'demand', layer, value: j.count, symbolSize: 18 + Math.sqrt(j.count) / 5, meta: { 类型: '岗位', 在招: j.count, 薪资: j.salary } });
         j.skills.slice(0, 5).forEach((sn) => {
           const s = skills.find((x) => x.name === sn);
           if (!s) return;
@@ -521,12 +600,9 @@ export function buildGraph(layer: Layer, sides: Side[] = ['supply', 'demand'], f
           addLink({ source: `j:${j.id}`, target: `s:${s.id}`, relation: '要求', weight: s.demand / 100, layer });
         });
       });
-      if (sides.includes('supply')) dimensions.forEach((c,index) => {
-        relatedJobs.forEach(j=>{
-          if(evidenceTerms[index].test([j.jd,...j.skills].join(' '))) {
-            addLink({source:`comp:${c.id}`,target:`j:${j.id}`,relation:'岗位命中',weight:c.industryWeight/100,layer});
-          }
-        });
+      competencies.forEach((c) => {
+        const best = skills.find((s) => charCosine(c.name, s.name) > 0.3) || skills[0];
+        addLink({ source: `comp:${c.id}`, target: `s:${best.id}`, relation: c.industryWeight - c.schoolWeight >= 20 ? '能力缺失' : '语义对齐', weight: +clamp(1 - Math.abs(c.industryWeight - c.schoolWeight) / 100).toFixed(2), layer });
       });
     }
   }
@@ -561,87 +637,24 @@ export function buildGraph(layer: Layer, sides: Side[] = ['supply', 'demand'], f
     }
   }
 
-  const payload = { nodes: Array.from(nodeMap.values()), links, categories };
-  if (graphCache.size >= 300) graphCache.clear();
-  graphCache.set(cacheKey, payload);
-  return {
-    nodes: payload.nodes.map((n) => ({ ...n, meta: { ...n.meta } })),
-    links: payload.links.map((l) => ({ ...l })),
-    categories: payload.categories.map((c) => ({ ...c })),
-  };
+  return { nodes: Array.from(nodeMap.values()), links, categories };
 }
 
-/* ------------------------------------------------- 跨侧领域闸门（岗位匹配纠偏） */
-
-/**
- * 产业域标记词：出现在岗位标题 / JD / 技能里，代表该岗位带有明确的领域语义。
- * 只在「专业侧完全找不到该领域任何标记」时降权，不用它做正向加分，
- * 因此纯技术岗（前端 / 后端 / 数据分析）不受影响。
- */
-const DOMAIN_MARKERS: Record<string, string[]> = {
-  医疗健康: ['临床', '医学', '医疗', '影像', '病历', '护理', '口腔', '生理', '诊断', '药剂'],
-  数字法治: ['法学', '法律', '法务', '合规', '知识产权', '专利', '合同', '诉讼', '司法', '取证', '仲裁'],
-  智能建造: ['BIM', '建造', '施工', '土木', '水利', '水文', '测绘', '装配式', '工程造价'],
-  芯片半导体: ['半导体', '芯片', '集成电路', '光刻', 'EDA', '封测', 'RTL', '流片'],
-  新能源双碳: ['储能', '光伏', '风电', '电池', '氢能', '碳中和', '碳核算', 'BMS', '电网'],
-  智能制造: ['机器人', '产线', '数控', '示教', 'PLC', 'MES', '工业软件', '数字孪生'],
-  教育: ['教学', '导学', '学前', '教育', '学习分析', '课标'],
-  传媒内容: ['传播', '舆情', '内容生产', '剪辑', '文案', '新媒体', '广告'],
-  金融: ['金融', '风控', '支付', '量化', '投研', '保险', '证券'],
-  交通低空: ['无人机', '飞控', '空域', '自动驾驶', '导航定位', '轨道'],
-  材料化工: ['材料', '化工', '合成', '表征', '催化', '分子模拟'],
-};
-
-/** 专业侧领域词袋：专业名 + 专业类 + 学院 + 课程 + 知识点及其产业别名 */
-const domainTextCache = new Map<string, string>();
-
-function majorDomainText(m: Major): string {
-  const cached = domainTextCache.get(m.id);
-  if (cached !== undefined) return cached;
-  const text = [
-    m.name, m.category, m.college,
-    ...m.courses,
-    ...kpsOfMajor(m).flatMap((k) => [k.name, ...k.aliases]),
-  ].join('|');
-  domainTextCache.set(m.id, text);
-  return text;
-}
-
-/**
- * 领域亲和度：岗位带 A 领域标记而专业侧完全没有 A 领域词汇 → 跨域错配，降权；
- * 命中 ≥1 个领域且无未命中项 → 1.0；部分命中（跨界但沾边）→ 0.86。
- * 修复前 62 个专业里有 50 个的最高契合岗位集中落到 2 个岗位（临床数据分析师 / 智能建造工程师），
- * 根因就是只做字面相似、不看领域。
- */
-export function domainAffinity(m: Major, j: Job): number {
-  const majorText = majorDomainText(m);
-  const jobText = `${j.title}|${j.jd}|${j.skills.join('|')}`;
-  let hit = 0;
-  let miss = 0;
-  Object.values(DOMAIN_MARKERS).forEach((markers) => {
-    if (!markers.some((x) => jobText.includes(x))) return;
-    if (markers.some((x) => majorText.includes(x))) hit += 1;
-    else miss += 1;
-  });
-  if (!miss) return 1;
-  return hit ? 0.86 : 0.72;
-}
-
-/** 专业—岗位跨侧匹配度：知识点/技能对齐加权平均 × 领域亲和度 */
+/** 专业—岗位跨侧匹配度：以知识点/技能对齐分数的加权平均近似 */
 export function crossSideMatch(m: Major, j: Job): number {
   if (!j) return 0;
+  const key = `${m.id}|${j.id}`;
+  const cached = crossMatchCache.get(key);
+  if (cached !== undefined) return cached;
   const kps = kpsOfMajor(m);
   if (!kps.length) return 0;
-  const resolved = j.skills
-    .map((sn) => skills.find((x) => x.name === sn))
-    .filter((s): s is (typeof skills)[number] => Boolean(s));
-  if (!resolved.length) return 0;
   let total = 0;
-  resolved.forEach((s) => {
+  j.skills.forEach((sn) => {
+    const s = skills.find((x) => x.name === sn);
+    if (!s) return;
     total += Math.max(...kps.map((k) => alignScore(k.name, k.aliases, s.name))) * (s.demand / 100);
   });
-  // 分母保持「岗位全部技能数」：语义是「该岗位要求的技能里，课程能覆盖几成」，
-  // 软技能（跨团队沟通等）确实无法由课程完全证明，保留在分母里更贴近真实覆盖率，
-  // 也更保守（避免把 0.4 的弱匹配抬成 0.7 的强匹配）。
-  return clamp((total / resolved.length) * domainAffinity(m, j));
+  const score = clamp(total / Math.max(1, j.skills.length));
+  if (crossMatchCache.size < CACHE_LIMIT) crossMatchCache.set(key, score);
+  return score;
 }

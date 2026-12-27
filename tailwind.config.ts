@@ -30,13 +30,15 @@ const config: Config = {
         neon: '#22d3ee',
       },
       fontFamily: {
-        sans: ['"PingFang SC"', '"Microsoft YaHei"', '"Noto Sans SC"', 'Inter', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+        sans: ['Satoshi', '"Segoe UI Variable Text"', '"Segoe UI"', '"PingFang SC"', '"Microsoft YaHei UI"', '"Microsoft YaHei"', 'system-ui', 'sans-serif'],
+        display: ['"Clash Display"', 'Satoshi', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif'],
+        serif: ['"Instrument Serif"', 'Georgia', '"Times New Roman"', 'serif'],
+        mono: ['"Cascadia Mono"', '"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
       },
       boxShadow: {
-        card: '0 1px 2px rgba(var(--shadow-rgb) / .06), 0 10px 30px -14px rgba(var(--shadow-rgb) / .22)',
-        float: '0 14px 44px -14px rgba(var(--brand-500) / .38)',
-        glow: '0 0 0 1px rgba(var(--brand-400) / .28), 0 0 28px -6px rgba(var(--brand-400) / .4)',
+        card: '0 1px 2px rgba(15, 23, 42, .04)',
+        float: '0 14px 36px -18px rgba(15, 23, 42, .28)',
+        glow: '0 0 0 1px rgba(var(--brand-400) / .24)',
       },
       keyframes: {
         'fade-up': {
@@ -52,9 +54,14 @@ const config: Config = {
         drift: { '0%': { transform: 'translate3d(0,0,0)' }, '100%': { transform: 'translate3d(0,-28px,0)' } },
         'spin-slow': { '0%': { transform: 'rotate(0)' }, '100%': { transform: 'rotate(360deg)' } },
         'bar-grow': { '0%': { transform: 'scaleX(0)' }, '100%': { transform: 'scaleX(1)' } },
+        'rise-in': {
+          '0%': { opacity: '0', transform: 'translateY(12px)', filter: 'blur(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)', filter: 'blur(0)' },
+        },
       },
       animation: {
-        'fade-up': 'fade-up .45s cubic-bezier(.22,1,.36,1) both',
+        'rise-in': 'rise-in .38s cubic-bezier(.2,0,0,1) both',
+        'fade-up': 'fade-up .4s cubic-bezier(.2,0,0,1) both',
         'pulse-soft': 'pulse-soft 1.6s ease-in-out infinite',
         'pulse-ring': 'pulse-ring 2.4s ease-out infinite',
         shimmer: 'shimmer 2.6s linear infinite',

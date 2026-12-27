@@ -5,6 +5,7 @@
 
 export type Side = 'supply' | 'demand'; // 高校供给侧 / 产业需求侧
 export type Layer = 'macro' | 'meso' | 'micro'; // 宏观 / 中观 / 微观
+export type GraphScope = 'balanced' | 'focus' | 'gate' | 'curated'; // 门类均衡大网 / 聚焦邻域 / 同门类对照 / 精选样本
 
 export interface Major {
   id: string;

@@ -9,9 +9,7 @@ import { retrieve } from '../rag';
 import { routeIntent, runTool } from './tools';
 import { guardInput, verifyGrounding, confidenceOf, FALLBACK_ANSWER } from './safety';
 import type { StreamEvent } from '../types';
-import type { DataScope } from '../data-scope';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function composeAnswer(query: string, toolOutputs: { name: string; content: string }[], evidence: string): string {
   const joined = toolOutputs.map((o) => o.content).join('\n');
@@ -74,6 +72,30 @@ function composeAnswer(query: string, toolOutputs: { name: string; content: stri
     lines.push(`- ${graph.content.slice(0, 180)}`);
     lines.push('');
   }
+  const moat = toolOutputs.find((o) => o.name === 'query_job_moat');
+  const skillGap = toolOutputs.find((o) => o.name === 'compute_skill_gap');
+  const knap = toolOutputs.find((o) => o.name === 'optimize_credit_knapsack');
+  const rx = toolOutputs.find((o) => o.name === 'build_course_prescription');
+  if (moat?.content) {
+    lines.push('**就业护城河 · 公开统招证据（非演示估算）**');
+    lines.push(moat.content.split('\n').slice(1, 6).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
+  if (skillGap?.content) {
+    lines.push('**技能缺口四象限与三清单（改革演示口径）**');
+    lines.push(skillGap.content.split('\n').slice(1).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
+  if (knap?.content) {
+    lines.push('**学分约束 0/1 背包选课结果**');
+    lines.push(knap.content.split('\n').slice(1).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
+  if (rx?.content) {
+    lines.push('**课程改革处方单摘要**');
+    lines.push(rx.content.split('\n').slice(1).map((s) => `- ${s}`).join('\n'));
+    lines.push('');
+  }
   if (lines.length <= 3) {
     lines.push(`- ${toolOutputs[0]?.content.split('\n')[0]?.slice(0, 180) || FALLBACK_ANSWER}`);
     lines.push('');
@@ -86,8 +108,6 @@ function composeAnswer(query: string, toolOutputs: { name: string; content: stri
 export async function* runLocalAgent(
   query: string,
   _history: { role: string; content: string }[] = [],
-  scope: DataScope = 'school',
-  ownerId?: string,
 ): AsyncGenerator<StreamEvent> {
   const guard = guardInput(query);
   yield { type: 'safety', level: guard.level, text: guard.text };
@@ -95,26 +115,23 @@ export async function* runLocalAgent(
   const q = guard.cleaned;
 
   yield { type: 'step', agent: '规划智能体', stage: '意图解析', text: '拆解问题 → 编排「宏观 / 中观 / 微观」工具链' };
-  await sleep(120);
 
-  const plan = routeIntent(q, scope);
+  const plan = routeIntent(q);
   yield { type: 'step', agent: '规划智能体', stage: '任务编排', text: `已规划 ${plan.length} 步：${plan.map((p) => p.name).join(' → ')}` };
 
-  const hits = retrieve(q, 4, ownerId);
+  const hits = retrieve(q, 4);
   yield { type: 'step', agent: '检索智能体', stage: 'RAG 召回', text: `从 ${5} 类语料中召回 ${hits.length} 条证据（TF-IDF + 跨域术语扩展）` };
   if (hits.length) {
     yield { type: 'citations', items: hits.map((h) => ({ source: h.source, title: h.title, snippet: h.text.slice(0, 140) })) };
   }
-  await sleep(100);
 
   const outputs: { name: string; content: string }[] = [];
   for (const step of plan) {
     yield { type: 'step', agent: step.name === 'retrieve_knowledge' ? '检索智能体' : '对齐智能体', stage: 'Function Calling', text: `调用 ${step.name}` };
-    const out = runTool(step.name, step.args, scope, ownerId);
+    const out = runTool(step.name, step.args);
     outputs.push({ name: step.name, content: out.content });
     yield { type: 'tool', name: step.name, label: step.name, args: step.args, summary: out.summary };
     if (out.card) yield { type: 'card', card: out.card };
-    await sleep(90);
   }
 
   yield { type: 'step', agent: '诊断智能体', stage: '交叉校验', text: `已执行 ${plan.length} 次工具调用，正在做证据一致性与数值溯源校验` };
@@ -122,12 +139,10 @@ export async function* runLocalAgent(
   const answer = composeAnswer(q, outputs, evidence);
   const check = verifyGrounding(answer, evidence);
   yield { type: 'safety', level: check.level, text: check.text };
-  await sleep(80);
 
   yield { type: 'step', agent: '报告智能体', stage: '流式生成', text: `置信度 ${confidenceOf(hits.length, plan.length)}%，开始逐段输出结论` };
   for (let i = 0; i < answer.length; i += 9) {
     yield { type: 'delta', text: answer.slice(i, i + 9) };
-    await sleep(9);
   }
   yield { type: 'done', mode: 'local' };
 }

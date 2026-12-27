@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Search, CornerDownLeft, Sparkles, LayoutDashboard, Network, ScanSearch, Bot,
   Database, FileText, SlidersHorizontal, Route, Microscope, GraduationCap,
-  BookOpen, BriefcaseBusiness, ArrowUp, ArrowDown, X, Command, PlugZap,
+  BookOpen, BriefcaseBusiness, ArrowUp, ArrowDown, X, Command, PlugZap, ShieldCheck,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -17,8 +17,11 @@ interface Entities {
 }
 
 const NAV_CMDS: Cmd[] = [
-  { id: 'n1', label: '总览驾驶舱', hint: '平台全景与核心指标', group: '导航', href: '/workspace', icon: <LayoutDashboard size={15} />, keywords: 'home overview 首页 总览' },
-  { id: 'n0', label: '热门专业目录', hint: '51 个专业 · 分类 / 来源 / 热度', group: '导航', href: '/majors', icon: <BookOpen size={15} />, keywords: 'majors 专业 目录 绿牌 新增 热度' },
+  { id: 'n1', label: '总览驾驶舱', hint: '平台全景与核心指标', group: '导航', href: '/', icon: <LayoutDashboard size={15} />, keywords: 'home overview 首页 总览' },
+  { id: 'n0', label: '专业目录', hint: '883 个专业 · 精选 / 目录推算', group: '导航', href: '/majors', icon: <BookOpen size={15} />, keywords: 'majors 专业 目录 绿牌 新增 热度 推算' },
+  { id: 'n13', label: '就业证据实验室', hint: '护城河 · 技能缺口 · 背包优化 · 方案体检 · 国际对标', group: '导航', href: '/employability', icon: <ShieldCheck size={15} />, keywords: 'moat 护城河 就业 竞争 技能缺口 背包 选课 优化 处方单 培养方案 体检 国际 对标' },
+  { id: 'n15', label: '校本培养方案库', hint: '导入真实课表替代目录推算', group: '导航', href: '/plans', icon: <FileText size={15} />, keywords: '校本 培养方案 课表 导入 OCR plans 课程表' },
+  { id: 'n14', label: '课程改革处方单（可导出）', hint: '一页纸处方单 · 导出 Word / PDF', group: '导航', href: '/employability/prescription', icon: <FileText size={15} />, keywords: '处方单 prescription 报告 导出 pdf word 课程改革' },
   { id: 'n2', label: '双侧三层图谱', hint: '交互式知识图谱浏览器', group: '导航', href: '/graph', icon: <Network size={15} />, keywords: 'graph 图谱 节点 关系' },
   { id: 'n3', label: '三维诊断工作台', hint: '宏观 / 中观 / 微观', group: '导航', href: '/diagnosis', icon: <ScanSearch size={15} />, keywords: 'diagnosis 诊断 同质化 偏差 缺口' },
   { id: 'n4', label: 'AI 诊断 Copilot', hint: '多 Agent 流式对话', group: '导航', href: '/copilot', icon: <Bot size={15} />, keywords: 'chat agent copilot 问答' },
@@ -26,6 +29,7 @@ const NAV_CMDS: Cmd[] = [
   { id: 'n6', label: '岗位能力路径', hint: '个性化补强学习路线', group: '导航', href: '/path', icon: <Route size={15} />, keywords: 'path 路径 学习 学生 就业' },
   { id: 'n7', label: 'Deep Research', hint: '多智能体深度研究', group: '导航', href: '/research', icon: <Microscope size={15} />, keywords: 'research 研究 深度 报告 证据' },
   { id: 'n8', label: '数据与知识库', hint: '多模态接入与 RAG', group: '导航', href: '/data', icon: <Database size={15} />, keywords: 'rag 数据 知识库 上传 pdf' },
+  { id: 'n12', label: '公开证据工作台', hint: '2,371 条统招原文 · 可核查', group: '导航', href: '/workspace', icon: <Database size={15} />, keywords: 'workspace 公开证据 统招 招聘 台账 核查 送审 稳健' },
   { id: 'n9', label: '报告中心', hint: '可追溯诊断报告', group: '导航', href: '/report', icon: <FileText size={15} />, keywords: 'report 报告 导出 pdf' },
   { id: 'n10', label: '模型接入配置', hint: '网页直连大模型 API · 测试连通性', group: '导航', href: '/models', icon: <PlugZap size={15} />, keywords: 'model llm api key token 模型 密钥 魔搭 modelscope 接入 配置' },
   { id: 'n11', label: 'OCR 文档解析', hint: 'Xiaomi-OCR-0 · 图片转 RAG 语料', group: '导航', href: '/ocr', icon: <FileText size={15} />, keywords: 'ocr xiaomi 小米 图片 扫描件 文档 解析 kie vqa rag 语料 培养方案 jd' },
@@ -38,7 +42,7 @@ const AI_CMDS: Cmd[] = [
 ];
 
 /**
- * 实体命令按需从 /api/majors?brief=1 拉取，而不是把 51 个专业 / 100+ 门课程 /
+ * 实体命令按需从 /api/majors?brief=1 拉取，而不是把 883 个专业 / 100+ 门课程 /
  * 30+ 个岗位的静态数据集打进首屏 bundle（v3 性能优化）。
  */
 function buildEntityCommands(d: Entities | null): Cmd[] {

@@ -3,7 +3,8 @@ import school from '../../public/evidence/school.json';
 import jobs from '../../public/evidence/jobs.json';
 import esco from '../../public/evidence/esco.json';
 import onet from '../../public/evidence/onet.json';
-import { alignScore } from './graph';
+import { alignScore, charCosine } from './graph';
+import { deriveCourses } from './catalog-extension';
 import { skills as coreSkills, majors as coreMajors, courses as coreCourses, knowledgePoints as coreKps } from './dataset';
 
 export const ALIGN_THRESHOLD = 0.70;
@@ -59,7 +60,19 @@ export function coreAlignments(courses: string[], majorName?: string): Alignment
   const bySkill = new Map<string, Alignment>();
   for (const course of courses) {
     for (const skill of coreSkills) {
-      const score = alignScore(course, skill.aliases, skill.name);
+      // 修正：不能把 skill.aliases 传给 alignScore 第二参数（那是知识点别名槽位，会造成技能别名自相似保底分）。
+      // 改为：课名与技能名/别名的字二元余弦与子串命中，叠加本课程已登记知识点对技能的原生对齐（传 kp 自身别名）。
+      const terms = [skill.name, ...skill.aliases].filter(Boolean);
+      let score = 0;
+      const cl = course.toLowerCase();
+      for (const t of terms) {
+        const tl = t.toLowerCase();
+        if (tl.length >= 2 && cl.includes(tl)) score = Math.max(score, tl.length <= 2 ? 0.86 : 0.95);
+        score = Math.max(score, charCosine(course, t));
+      }
+      for (const kp of courseKpIndex.get(course) || []) {
+        score = Math.max(score, alignScore(kp, kpAliasIndex.get(kp) || [], skill.name));
+      }
       if (score < ALIGN_THRESHOLD) continue;
       if (kpNames.length && !kpNames.some((k) => alignScore(k, kpAliasIndex.get(k) || [], skill.name) >= 0.55)) continue;
       const prev = bySkill.get(skill.name);
@@ -84,47 +97,70 @@ export function coreAlignments(courses: string[], majorName?: string): Alignment
     .map((a) => ({ ...a, hits: [...new Set(a.hits)] }));
 }
 
-const TAGS: [RegExp, string][] = [
-  [/择业期内|应届|高校毕业生/, '应届/择业期'],
-  [/中共党员|党员|共青团员/, '政治面貌'],
-  [/证书|资格证|执业资格|职称/, '证书资格'],
-  [/普通话|英语|外语|CET|四六级/, '语言要求'],
-  [/计算机|软件|办公自动化/, '计算机能力'],
-  [/户籍|生源|本地/, '户籍限制'],
-  [/男性|女性|性别/, '性别要求'],
-  [/基层|艰苦边远|服务期|最低服务/, '服务期'],
-];
+export { recordMeta } from './record-meta';
+export type { RecordMeta } from './record-meta';
 
-export type RecordMeta = {
-  id: string;
-  unit: string;
-  post: string;
-  degree: string;
-  award: string;
-  majorReq: string;
-  other: string;
-  count: string;
-  codes: string[];
-  tags: string[];
-  text: string;
+// 预建目录索引：保留 catalog 原始先后顺序（同名/代码首次出现优先，与原 find 语义一致）
+const catalogByKey=new Map<string,[string,string]>();
+for(const row of catalog){
+  const r=row as [string,string];
+  if(!catalogByKey.has(r[0])) catalogByKey.set(r[0],r);
+  if(!catalogByKey.has(r[1])) catalogByKey.set(r[1],r);
+}
+const coreCourseNames=new Set(coreCourses.map((c)=>c.name));
+const schoolMap=school as Record<string,string[]>;
+
+export type CourseExcerpt = {
+  code: string;
+  name: string;
+  url: string;
+  courses: string[];
+  courseOrigin: '本校课程摘录' | '目录推算课程';
 };
 
-/** 招聘记录结构解析：原始 8 列中的专业要求与限制条件此前被工作台丢弃，
- *  这里抽成可筛选、可溯源的标签与命中代码。 */
-export function recordMeta(row: string[]): RecordMeta {
-  const [id = '', unit = '', post = '', degree = '', award = '', majorReq = '', other = '', count = ''] = row;
-  const codes = (majorReq.match(/(?<![0-9])[0-9]{6,7}[TK]*(?![0-9])/g) || [])
-    .filter((c) => names.has(c));
-  const tags = TAGS.filter(([re]) => re.test(other)).map(([, tag]) => tag);
-  return { id, unit, post, degree, award, majorReq, other, count, codes, tags, text: [unit, post, degree, award, majorReq, other].join(' ') };
-}
-
-export function profileFor(key:string){
-  const match=catalog.find(([id,n])=>id===key || n===key);
+const excerptCache=new Map<string,CourseExcerpt>();
+/**
+ * 轻量课表解析（不做 coreAlignments / ESCO / O*NET 规则匹配）：
+ * 供改革实验室、处方单等只需要课表/学分/课程来源/链接的纯计算调用方使用。
+ */
+export function excerptFor(key:string):CourseExcerpt|null{
+  const match=catalogByKey.get(key);
   if(!match) return null;
   const [code,name]=match;
-  const source=(school as Record<string,string[]>)[name];
-  const courses=Array.from(new Set((source?.[1] || '').replace(/等(课程)?$/,'').split(/、|，(?:以及)?/).map(s=>s.trim()).filter(Boolean)));
+  const cached=excerptCache.get(code);
+  if(cached) return cached;
+  const source=schoolMap[name];
+  const schoolCourses=Array.from(new Set((source?.[1] || '').replace(/等(课程)?$/,'').split(/、|，(?:以及)?/).map(s=>s.trim()).filter(Boolean)));
+  // 883 种目录专业均可查看画像：无本校课程摘录时按目录推算口径映射现有课程池
+  const courseOrigin:CourseExcerpt['courseOrigin']=schoolCourses.length ? '本校课程摘录' : '目录推算课程';
+  const courses=schoolCourses.length ? schoolCourses : deriveCourses(code, name, coreCourseNames);
+  const out:CourseExcerpt={code,name,url:source?.[0] || '',courses,courseOrigin};
+  excerptCache.set(code,out);
+  return out;
+}
+
+export type ProfileData = {
+  code: string;
+  name: string;
+  url: string;
+  courses: string[];
+  courseOrigin: '本校课程摘录' | '目录推算课程';
+  paths: { hits: string[]; ability: string; label: string; skill: string; soc: string; occupation: string; tasks: string[] }[];
+  alignments: Alignment[];
+  records: string[][];
+  units: number;
+  unlinked: string[];
+};
+
+const profileCache=new Map<string,ProfileData>();
+export function profileFor(key:string):ProfileData|null{
+  const match=catalogByKey.get(key);
+  if(!match) return null;
+  const [code,name]=match;
+  const cached=profileCache.get(code);
+  if(cached) return cached;
+  const ex=excerptFor(code)!;
+  const {courses,courseOrigin}=ex;
   const paths=rules.flatMap(([pattern,ability,label,soc])=>{
     const hits=courses.filter(c=>pattern.test(c));
     const skill=skills.get(label);
@@ -135,8 +171,10 @@ export function profileFor(key:string){
   const alignments=coreAlignments(courses, name);
   const records=byCode.get(code) || [];
   const linked=new Set([...paths.flatMap(p=>p.hits),...alignments.flatMap(a=>a.hits)]);
-  return {code,name,url:source?.[0] || '',courses,paths,alignments,records,
+  const out={code,name,url:ex.url,courses,courseOrigin,paths,alignments,records,
     units:new Set(records.map(r=>r[1])).size,
     unlinked:courses.filter(c=>!linked.has(c))};
+  profileCache.set(code,out);
+  return out;
 }
-export type Profile=NonNullable<ReturnType<typeof profileFor>>;
+export type Profile=ProfileData;

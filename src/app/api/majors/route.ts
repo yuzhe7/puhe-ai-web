@@ -1,33 +1,34 @@
 import { NextRequest } from 'next/server';
-import { majors, courses, jobs, skills, knowledgePoints, demoStats } from '@/lib/dataset';
-import { crossSideMatch, similarityMatrix } from '@/lib/graph';
+import { majors, curatedMajors, derivedMajors, courses, jobs, skills, knowledgePoints, demoStats } from '@/lib/dataset';
+import { derivationNote, GATE_NAME } from '@/lib/catalog-extension';
+import { crossSideMatch, topRiskOf } from '@/lib/graph';
 import { groupOf, majorMeta, MAJOR_GROUPS, MAJOR_SOURCES } from '@/lib/hot-majors';
 import { buildTaxonomy, classifyMajor, DISCIPLINE_CATEGORIES } from '@/lib/major-taxonomy';
-import { isPilotMajor, majorsInScope, scopeLabel } from '@/lib/data-scope';
 import { dataIntegrityReport, safeString, checkRateLimit, clientIp, rateLimitResponse } from '@/lib/validation';
+import schoolEvidence from '../../../../public/evidence/school.json';
+
+const SCHOOL_MAJOR_SET = new Set<string>(Object.keys(schoolEvidence));
 
 export const runtime = 'nodejs';
 
 /* ------------------------------------------------------------------ 静态口径 */
 /** 与请求参数无关的白名单、元信息与文案，只构建一次 */
 const VALID_GROUPS = new Set<string>(MAJOR_GROUPS);
-const VALID_TAGS = new Set<string>([...Object.values(majorMeta).map((m) => m.tag), '试点基础']);
+const VALID_TAGS = new Set<string>([...Object.values(majorMeta).map((m) => m.tag), '试点基础', '目录推算']);
 const VALID_DISCIPLINES = new Set(DISCIPLINE_CATEGORIES.map((c) => c.id));
 const TAG_LIST = Array.from(VALID_TAGS);
 const DISCIPLINE_META = DISCIPLINE_CATEGORIES.map(({ id, name, kind, description }) => ({ id, name, kind, description }));
 const SOURCES = MAJOR_SOURCES;
-const SCHOOL_STATS = {
-  school: majorsInScope('school').length,
-  observationPool: majors.filter((m) => !isPilotMajor(m)).length,
-  total: majors.length,
-};
+const CURATED_CODES = new Set(curatedMajors.map((m) => m.code));
+/** 人文社科类缺少可对齐的工程技能语料，不做演示岗位语义推断，避免跨领域虚高 */
+const HUMANITIES_GATES = new Set(['01', '03', '04', '05', '06', '13']);
 const STATS = {
   majors: majors.length, courses: courses.length, knowledgePoints: knowledgePoints.length,
   jobs: jobs.length, skills: skills.length, jdTotal: demoStats.jdTotal,
-  catalogMajorCount: demoStats.majorCount,
-  schoolStats: SCHOOL_STATS,
+  curatedMajors: curatedMajors.length, derivedMajors: derivedMajors.length,
+  catalogMajorCount: majors.length,
 };
-const DISCLAIMER = '专业目录取自公开权威资料口径，课程/学时/在招数/薪资为教学演示抽样数据，非真实统计；试点和观察池均为分析样本，学校专业信息以招生网为准。';
+const DISCLAIMER = '专业名称与代码取自教育部《普通高等学校本科专业目录》全量 883 种；其中 62 个「精选样本」配套人工校验课程与知识点，其余 821 个「目录推算」仅按门类代码与名称关键词从现有课程池确定性映射。全目录专业均可进入诊断、沙盘、路径与图谱演示，但推算专业的课程组合与对齐结果属演示口径，不产出虚构学时/在招数/薪资，不表示试点校实际开设。';
 
 /** 一次遍历计数，替代「对每个分组各 filter 一次」的 O(n²) */
 function countBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, number> {
@@ -65,29 +66,25 @@ function matchesQuery(r: SearchableRow, q: string): boolean {
  */
 function createSnapshot() {
   const courseByName = new Map(courses.map((c) => [c.name, c]));
-  const riskByMajor = new Map<string, { other: string; score: number }>();
-  for (const cell of similarityMatrix('all')) {
-    if (cell.a === cell.b) continue;
-    const pairs: [string, string][] = [[cell.a, cell.b], [cell.b, cell.a]];
-    for (const [name, other] of pairs) {
-      const current = riskByMajor.get(name);
-      if (!current || cell.score > current.score) riskByMajor.set(name, { other, score: cell.score });
-    }
-  }
 
   const rows = majors.map((m) => {
-    const meta = groupOf(m.name);
+    const isCurated = CURATED_CODES.has(m.code);
+    const meta = isCurated
+      ? groupOf(m.name)
+      : { group: '全国目录补录', sourceId: 'moeCatalog', tag: '目录推算' as const, heat: 0 };
     const owned = m.courses
       .map((n) => courseByName.get(n))
       .filter((c): c is (typeof courses)[number] => c !== undefined);
     const kpSet = new Set(owned.flatMap((c) => c.knowledgePoints));
-    const scored = jobs
-      .map((j) => ({ title: j.title, industry: j.industry, score: +crossSideMatch(m, j).toFixed(2) }))
-      .sort((a, b) => b.score - a.score);
-    // 领域闸门收紧后，个别交叉专业可能全部低于阈值：兜底保留最高分 1 个，
-    // 避免 /majors 卡片与深链接失去匹配岗位（否则渲染为空、断言也会失败）。
-    const matched = scored.filter((x) => x.score >= 0.3).slice(0, 3);
-    if (!matched.length && scored.length) matched.push(scored[0]);
+    // 全目录专业走确定性岗位对齐；目录推算提高阈值并跳过人文社科，避免跨领域虚高
+    const gate = m.code.slice(0, 2);
+    const matched = !isCurated && HUMANITIES_GATES.has(gate)
+      ? []
+      : jobs
+          .map((j) => ({ title: j.title, industry: j.industry, score: +crossSideMatch(m, j).toFixed(2) }))
+          .filter((x) => x.score >= (isCurated ? 0.3 : 0.55))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
     // 学科大类归类：精确映射 → 关键词规则 → 兜底，依据一并回传便于审计
     const cls = classifyMajor({
       name: m.name, code: m.code, college: m.college, category: m.category,
@@ -95,14 +92,18 @@ function createSnapshot() {
     });
     return {
       name: m.name, code: m.code, college: m.college, category: m.category, students: m.students,
-      group: meta.group, sourceId: meta.sourceId, tag: meta.tag, heat: meta.heat,
-      // 口径分层：试点校抽样专业 vs 全国学科目录观察池（后者不表示试点校实际开设）
-      scope: isPilotMajor(m) ? '试点校' : '观察池',
+      // 主分类按教育部学科门类代码（前 2 位）统一重算，精选与推算同口径
+      group: GATE_NAME[gate] || '交叉学科', sourceId: meta.sourceId, tag: meta.tag, heat: meta.heat,
+      tier: isCurated ? '精选样本' : '目录推算',
+      isSchool: SCHOOL_MAJOR_SET.has(m.name),
+      derivation: isCurated ? '' : derivationNote(m.code, m.name),
+      // 口径分层：试点校抽样专业 vs 观察池 vs 全国目录推算
+      scope: !isCurated ? '目录推算' : meta.sourceId === 'pilot' ? '试点校' : '观察池',
       courseCount: owned.length, kpCount: kpSet.size, objectives: m.objectives,
       courses: m.courses, matchedJobs: matched,
       discipline: cls.id, disciplineName: cls.name, disciplineKind: cls.kind,
       disciplineBy: cls.matchedBy, disciplineEvidence: cls.evidence,
-      topRisk: riskByMajor.get(m.name) || null,
+      topRisk: topRiskOf(m.name, isCurated ? undefined : gate),
     };
   });
 
@@ -132,7 +133,6 @@ export async function GET(req: NextRequest) {
   // 命令面板专用精简清单：只在用户首次唤起 ⌘K 时拉取一次，避免数据集进入首屏 bundle
   if (req.nextUrl.searchParams.get('brief') === '1') {
     return Response.json({
-      scope: 'all', scopeLabel: scopeLabel('all'), schoolStats: SCHOOL_STATS,
       majors: majors.map((m) => ({ name: m.name, code: m.code, college: m.college, category: m.category })),
       courses: courses.map((c) => ({ name: c.name, credits: c.credits, hours: c.hours, category: c.category, keywords: `${c.name} ${c.knowledgePoints.join(' ')}` })),
       jobs: jobs.map((j) => ({ title: j.title, industry: j.industry, count: j.count, keywords: `${j.title} ${j.skills.join(' ')}` })),
@@ -146,6 +146,12 @@ export async function GET(req: NextRequest) {
   const group = normalize(safeString(req.nextUrl.searchParams.get('group'), 40), VALID_GROUPS, '来源分类', filterWarnings);
   const tag = normalize(safeString(req.nextUrl.searchParams.get('tag'), 20), VALID_TAGS, '标签', filterWarnings);
   const discipline = normalize(safeString(req.nextUrl.searchParams.get('discipline'), 40), VALID_DISCIPLINES, '学科大类', filterWarnings);
+  // 服务端分页模式：只有显式携带 page / pageSize 时启用（前端目录页使用），
+  // 不带分页参数的外部脚本与深链请求保持原有全量响应契约不变。
+  const sp = req.nextUrl.searchParams;
+  const paged = sp.has('page') || sp.has('pageSize');
+  const tier = paged ? normalize(safeString(sp.get('tier'), 10), new Set(['精选样本', '目录推算']), '口径', filterWarnings) : '';
+  const onlySchool = paged && (sp.get('onlySchool') === '1' || sp.get('onlySchool') === 'true');
 
   const { rows, taxonomy, groupStats, tagStats, integrity } = getSnapshot();
 
@@ -153,7 +159,9 @@ export async function GET(req: NextRequest) {
     (!group || r.group === group) &&
     (!tag || r.tag === tag) &&
     (!discipline || r.discipline === discipline) &&
-    matchesQuery(r, q));
+    matchesQuery(r, q) &&
+    (!tier || r.tier === tier) &&
+    (!onlySchool || r.isSchool));
 
   // 分面计数：排除该控件自身的筛选维度，统计「当前其他条件下各可选项还剩多少」
   const groupBase = rows.filter((r) => (!tag || r.tag === tag) && (!discipline || r.discipline === discipline) && matchesQuery(r, q));
@@ -166,8 +174,44 @@ export async function GET(req: NextRequest) {
     .filter((c) => c.id !== 'other' || taxonomy.unclassified > 0)
     .map((c) => ({ ...c, count: disciplineCounts.get(c.id) || 0 }));
 
+  if (paged) {
+    const sortRaw = sp.get('sort') || 'heat';
+    const sort = sortRaw === 'name' || sortRaw === 'risk' ? sortRaw : 'heat';
+    const pageSizeRaw = Math.floor(Number(sp.get('pageSize') || 24));
+    const pageSize = Number.isFinite(pageSizeRaw) ? Math.min(100, Math.max(1, pageSizeRaw)) : 24;
+    const pageRaw = Math.floor(Number(sp.get('page') || 0));
+    const tierFirst = (a: (typeof filtered)[number], b: (typeof filtered)[number]) =>
+      Number(b.isSchool) - Number(a.isSchool) || (a.tier === '精选样本' ? 0 : 1) - (b.tier === '精选样本' ? 0 : 1);
+    const sorted = filtered.slice().sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name, 'zh-CN');
+      if (sort === 'risk') return tierFirst(a, b) || (b.topRisk?.score ?? 0) - (a.topRisk?.score ?? 0);
+      return tierFirst(a, b) || b.heat - a.heat || a.name.localeCompare(b.name, 'zh-CN');
+    });
+    const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+    const page = Math.min(pageCount - 1, Math.max(0, Number.isFinite(pageRaw) ? pageRaw : 0));
+    const compactTaxonomy = {
+      ...taxonomy,
+      categories: taxonomy.categories.map((c) => ({ ...c, majors: c.majors.slice(0, 5) })),
+    };
+    return Response.json({
+      rows: sorted.slice(page * pageSize, (page + 1) * pageSize),
+      total: rows.length,
+      matched: sorted.length,
+      page, pageSize, pageCount,
+      groupStats, groupFacets, tagStats,
+      tags: TAG_LIST,
+      filterWarnings,
+      normalizedFilters: { group, tag, discipline },
+      taxonomy: compactTaxonomy,
+      disciplineOptions,
+      sources: SOURCES,
+      integrity,
+      stats: STATS,
+      disclaimer: DISCLAIMER,
+    });
+  }
+
   return Response.json({
-    scope: 'all', scopeLabel: scopeLabel('all'),
     rows: filtered,
     total: rows.length,
     matched: filtered.length,
@@ -180,7 +224,6 @@ export async function GET(req: NextRequest) {
     sources: SOURCES,
     integrity,
     stats: STATS,
-    schoolStats: SCHOOL_STATS,
     disclaimer: DISCLAIMER,
   });
 }

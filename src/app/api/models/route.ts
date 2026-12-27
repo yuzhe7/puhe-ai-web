@@ -7,7 +7,7 @@ import { getLlmConfig, getVisionConfig } from '@/lib/ai/llm';
 import { PROVIDERS, MODELSCOPE_MODEL_CANDIDATES, RECOMMENDED_MODELS } from '@/lib/ai/providers';
 import {
   getRuntimeSettings, setRuntimeSettings, clearRuntimeSettings,
-  prepareSettingsUpdate, validateEndpointSecurity, publicSettings, runtimeConfigActionsEnabled,
+  validateSettings, publicSettings,
 } from '@/lib/ai/runtime-config';
 import { checkRateLimit, clientIp, rateLimitResponse, serverError } from '@/lib/validation';
 
@@ -47,16 +47,14 @@ function catalog() {
       '密钥仅保存在当前服务端进程内存，不写磁盘、不入库、不进浏览器存储',
       '所有响应只返回脱敏密钥（前 3 后 2），任何接口都不会回传密钥本体',
       '服务重启 / 容器重启后自动清空，回落到 .env 或本地确定性引擎',
-      '自定义端点必须 https（仅本机网关允许 http），拦截账号密码 / 查询参数 / 内网 DNS 与重定向风险',
-      '更换服务商或 Base URL 必须重新输入密钥，禁止把已有密钥复用到新端点',
+      '自定义端点必须 https（仅本机网关允许 http），并拦截账号密码 / 查询参数等 SSRF 风险',
       '生产或创空间部署请改用 .env.local / 平台 Secrets，网页配置仅用于本地演示与现场调试',
-      '生产环境默认关闭网页配置写入；仅显式设置 RUNTIME_CONFIG_ENABLED=true 时允许临时覆盖',
     ],
   };
 }
 
 export async function GET() {
-  return Response.json({ ...snapshot(), ...catalog(), runtimeConfigEnabled: runtimeConfigActionsEnabled() }, { headers: NO_STORE });
+  return Response.json({ ...snapshot(), ...catalog() }, { headers: NO_STORE });
 }
 
 async function parseBody(req: NextRequest): Promise<{ ok: true; value: unknown } | { ok: false; response: Response }> {
@@ -72,9 +70,6 @@ async function parseBody(req: NextRequest): Promise<{ ok: true; value: unknown }
 }
 
 export async function POST(req: NextRequest) {
-  if (!runtimeConfigActionsEnabled()) {
-    return Response.json({ error: '生产环境已关闭网页模型配置写入，请使用环境变量或平台 Secrets', code: 'RUNTIME_CONFIG_DISABLED' }, { status: 403, headers: NO_STORE });
-  }
   const rl = checkRateLimit(`models:${clientIp(req.headers)}`, 10, 60_000);
   if (!rl.ok) return rateLimitResponse(rl.retryAfter);
   try {
@@ -83,15 +78,18 @@ export async function POST(req: NextRequest) {
     }
     const parsed = await parseBody(req);
     if (!parsed.ok) return parsed.response;
+    // 只换模型 / Base URL 时允许留空 API Key，沿用同一进程内已保存的密钥
     const raw = (parsed.value && typeof parsed.value === 'object')
       ? { ...(parsed.value as Record<string, unknown>) }
       : {};
-    const valid = prepareSettingsUpdate(raw, getRuntimeSettings());
+    if (typeof raw.apiKey !== 'string' || !raw.apiKey.trim()) {
+      const existing = getRuntimeSettings();
+      if (existing?.apiKey) raw.apiKey = existing.apiKey;
+    }
+    const valid = validateSettings(raw);
     if (!valid.ok || !valid.value) {
       return Response.json({ error: valid.error || '配置校验失败' }, { status: 400, headers: NO_STORE });
     }
-    const endpointError = await validateEndpointSecurity(valid.value.baseUrl);
-    if (endpointError) return Response.json({ error: endpointError }, { status: 400, headers: NO_STORE });
     setRuntimeSettings(valid.value);
     return Response.json({ ok: true, ...snapshot() }, { headers: NO_STORE });
   } catch (e) {
@@ -100,9 +98,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!runtimeConfigActionsEnabled()) {
-    return Response.json({ error: '生产环境已关闭网页模型配置写入，请使用环境变量或平台 Secrets', code: 'RUNTIME_CONFIG_DISABLED' }, { status: 403, headers: NO_STORE });
-  }
   const rl = checkRateLimit(`models:${clientIp(req.headers)}`, 10, 60_000);
   if (!rl.ok) return rateLimitResponse(rl.retryAfter);
   try {

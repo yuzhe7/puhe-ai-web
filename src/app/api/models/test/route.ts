@@ -4,9 +4,8 @@
  */
 import { NextRequest } from 'next/server';
 import { getLlmConfig } from '@/lib/ai/llm';
-import { validateSettings, validateEndpointSecurity, runtimeConfigActionsEnabled } from '@/lib/ai/runtime-config';
+import { validateSettings } from '@/lib/ai/runtime-config';
 import { checkRateLimit, clientIp, rateLimitResponse, serverError } from '@/lib/validation';
-import { secureFetch } from '@/lib/secure-fetch';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,9 +34,6 @@ function classify(status: number): string {
 }
 
 export async function POST(req: NextRequest) {
-  if (!runtimeConfigActionsEnabled()) {
-    return Response.json({ ok: false, error: '生产环境已关闭网页模型配置与连通性测试', code: 'RUNTIME_CONFIG_DISABLED' }, { status: 403, headers: NO_STORE });
-  }
   // 连通性测试会消耗少量 token，限流比普通配置更严格
   const rl = checkRateLimit(`models-test:${clientIp(req.headers)}`, 5, 60_000);
   if (!rl.ok) return rateLimitResponse(rl.retryAfter);
@@ -59,13 +55,11 @@ export async function POST(req: NextRequest) {
 
     const endpointError = assertEndpoint(target.baseUrl);
     if (endpointError) return Response.json({ ok: false, error: endpointError }, { status: 400, headers: NO_STORE });
-    const dnsError = await validateEndpointSecurity(target.baseUrl);
-    if (dnsError) return Response.json({ ok: false, error: dnsError }, { status: 400, headers: NO_STORE });
 
     const started = Date.now();
     let res: globalThis.Response;
     try {
-      res = await secureFetch(`${target.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      res = await fetch(`${target.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${target.apiKey}` },
         body: JSON.stringify({
@@ -75,8 +69,7 @@ export async function POST(req: NextRequest) {
           max_tokens: 16,
           stream: false,
         }),
-        signal: AbortSignal.any([AbortSignal.timeout(15000), req.signal]),
-        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
         cache: 'no-store',
       });
     } catch (e) {

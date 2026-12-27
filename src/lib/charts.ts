@@ -15,7 +15,12 @@ const tooltip = (extra: Record<string, unknown> = {}): Record<string, unknown> =
   ...extra,
 });
 
-export function heatmapOption(rows: SimilarityCell[], names: string[]): EChartsOption {
+export function heatmapOption(rows: SimilarityCell[], axisNames?: string[]): EChartsOption {
+  // 未显式传轴名时，直接从矩阵行推导，避免把 883 个目录专业塞进 62×62 的精选矩阵
+  const names = axisNames?.length
+    ? axisNames
+    : Array.from(new Set(rows.flatMap((r) => [r.a, r.b]))).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const labelInterval = names.length > 36 ? Math.ceil(names.length / 24) - 1 : 0;
   const idx = new Map(names.map((n, i) => [n, i]));
   const data = rows.filter((r) => idx.has(r.a) && idx.has(r.b)).flatMap((r) => {
     const a = idx.get(r.a)!, b = idx.get(r.b)!;
@@ -27,11 +32,11 @@ export function heatmapOption(rows: SimilarityCell[], names: string[]): EChartsO
     grid: { left: 108, right: 24, top: 10, bottom: 68 },
     xAxis: {
       type: 'category', data: names, splitArea: { show: true, areaStyle: { color: ['#fbfcff', '#f6f8fc'] } },
-      axisLabel: { color: MUTED, fontSize: 9, rotate: 42, interval: 0 }, axisLine: { lineStyle: { color: GRID } }, axisTick: { show: false },
+      axisLabel: { color: MUTED, fontSize: 9, rotate: 42, interval: labelInterval }, axisLine: { lineStyle: { color: GRID } }, axisTick: { show: false },
     },
     yAxis: {
       type: 'category', data: names, splitArea: { show: true, areaStyle: { color: ['#fbfcff', '#f6f8fc'] } },
-      axisLabel: { color: MUTED, fontSize: 9, interval: 0 }, axisLine: { lineStyle: { color: GRID } }, axisTick: { show: false },
+      axisLabel: { color: MUTED, fontSize: 9, interval: labelInterval }, axisLine: { lineStyle: { color: GRID } }, axisTick: { show: false },
     },
     visualMap: {
       min: 0, max: 1, calculable: true, orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 12, itemHeight: 100,
@@ -128,8 +133,7 @@ export function sankeyOption(
 }
 
 export function graphOption(payload: GraphPayload, curLayer: string): EChartsOption {
-  const labelIds=new Set([...payload.nodes].sort((a,b)=>b.symbolSize-a.symbolSize).slice(0,12).map(n=>n.id));
-  return {
+  return ({
     textStyle: { fontFamily: FONT },
     tooltip: tooltip({
       formatter: (p: { dataType: string; data: Record<string, unknown> }) => {
@@ -140,9 +144,11 @@ export function graphOption(payload: GraphPayload, curLayer: string): EChartsOpt
       },
     }),
     legend: [{ bottom: 0, data: payload.categories.map((c) => c.name), textStyle: { color: MUTED, fontSize: 10 }, itemWidth: 12, itemHeight: 8 }],
-    animationDuration: 800, animationEasingUpdate: 'quinticInOut',
+    animation: false,
     series: [{
-      type: 'graph', layout: 'force', roam: true, draggable: true, zoom: payload.nodes.length>100?0.68:0.92,
+      type: 'graph', layout: 'force', roam: true, draggable: true,
+      layoutCenter: ['50%', '48%'], layoutSize: '82%',
+      scaleLimit: { min: 0.35, max: 4 },
       categories: payload.categories.map((c) => ({ name: c.name, itemStyle: { color: c.color } })),
       data: payload.nodes.map((n) => ({
         id: n.id, name: n.name, category: n.category, value: n.value,
@@ -153,23 +159,29 @@ export function graphOption(payload: GraphPayload, curLayer: string): EChartsOpt
           shadowBlur: n.side === 'demand' ? 8 : 4,
           shadowColor: n.side === 'demand' ? 'rgba(232,132,60,.32)' : 'rgba(52,97,244,.28)',
         },
-        label: { show: labelIds.has(n.id), position: 'right', fontSize: 11, color: TEXT, formatter: (p: { name: string }) => p.name.length > 12 ? `${p.name.slice(0, 11)}…` : p.name },
+        // ECharts graph 系列不支持 labelLayout.hideOverlap：用「仅主节点常显 + 分方位排布」避免文字互相覆盖
+        label: {
+          show: n.symbolSize >= 24,
+          position: n.category === 0 ? 'top' : n.category === 4 && n.id.startsWith('g:') ? 'bottom' : 'right',
+          distance: 6, fontSize: 9.5, color: TEXT,
+          fontWeight: n.symbolSize >= 36 ? 'bold' : 'normal',
+          formatter: (p: { name: string }) => p.name.length > 10 ? `${p.name.slice(0, 9)}…` : p.name,
+        },
       })),
       links: payload.links.map((l) => ({
         source: l.source, target: l.target, value: l.weight, relation: l.relation,
         lineStyle: {
           color: l.relation.includes('对齐') || l.relation.includes('匹配') || l.relation.includes('缺失') ? '#e8843c' : 'source',
-          width: Math.max(0.6, l.weight * 1.8),
-          opacity: l.layer === 'micro' ? 0.28 : 0.42,
+          width: Math.max(0.6, l.weight * 1.4),
+          opacity: l.layer === 'micro' ? 0.22 : 0.28,
           curveness: l.relation.includes('对齐') || l.relation.includes('匹配') ? 0.16 : 0.04,
         },
       })),
-      labelLayout: { hideOverlap: true },
-      force: { repulsion: curLayer === 'macro' ? 130 : 90, gravity: 0.08, edgeLength: [45, 130], friction: 0.12, layoutAnimation: true },
-      emphasis: { focus: 'adjacency', label:{show:true}, lineStyle: { width: 3, opacity: 0.9 } },
-      lineStyle: { color: 'source', opacity: 0.3 },
+      force: { repulsion: curLayer === 'macro' ? 260 : 160, gravity: 0.06, edgeLength: [80, 175], friction: 0.22, layoutAnimation: false },
+      emphasis: { focus: 'adjacency', label: { show: true, fontSize: 11, fontWeight: 'bold' }, lineStyle: { width: 2.5, opacity: 0.85 } },
+      lineStyle: { color: 'source', opacity: 0.28 },
     }],
-  };
+  }) as unknown as EChartsOption;
 }
 
 /** What-if 沙盘：现行方案 vs 改革方案 五维对比雷达 */
@@ -216,7 +228,7 @@ export function pathGraphOption(g: {
         label: { show: true, position: 'right', fontSize: 9.5, color: TEXT, formatter: (p: { name: string }) => p.name.length > 10 ? `${p.name.slice(0, 9)}…` : p.name },
       })),
       links: g.links.map((l) => ({ source: l.source, target: l.target, relation: l.relation, lineStyle: { color: l.relation === '技能对齐' ? '#e8843c' : 'source', width: 1.2, opacity: .5, curveness: .1 } })),
-      bottom:42,zoom:.82,labelLayout:{hideOverlap:true},force: { repulsion: 120, gravity: .1, edgeLength: [60, 150], friction: .14 },
+      force: { repulsion: 120, gravity: .1, edgeLength: [60, 150], friction: .14 },
       emphasis: { focus: 'adjacency', lineStyle: { width: 3, opacity: .9 } },
     }],
   };

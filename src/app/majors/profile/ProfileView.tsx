@@ -30,7 +30,9 @@ export default function ProfileView({profile:p}:{profile:Profile}){
       <Source href={links[2]}>教育部 2026 · {p.code}</Source>
     </header>
     <h2>{p.name}</h2>
-    <p>{p.url?'河北水利电力学院招生网列出 '+p.courses.length+' 门课程。':'尚未收录该专业的本校课程。'}
+    <p>{p.courseOrigin==='本校课程摘录'
+      ? '河北水利电力学院招生网列出 '+p.courses.length+' 门课程。'
+      : '本校课程摘录未覆盖该专业；按教育部目录推算 '+p.courses.length+' 门演示课程（目录推算口径）。'}
       石家庄统招表中有 {p.units} 家单位的 {p.records.length} 条记录列出该代码。</p>
     <nav><a href="#courses">课程与技能</a><a href="#graph">公开数据图谱</a><a href="#jobs">招聘条件</a>
       <Link href={`/diagnosis/plan?major=${p.code}`}>审查培养方案</Link>
@@ -40,7 +42,7 @@ export default function ProfileView({profile:p}:{profile:Profile}){
       {selected ? <>
         <p>选择能力查看课程依据。连线按课程名和人工规则推断，国际职业任务仅供对照，未计入诊断分数。</p>
         <div className={styles.map}>
-          <div><small>学校公开课程</small>{selected.hits.map(c=><strong key={c}>{c}</strong>)}</div>
+          <div><small>{p.courseOrigin==='本校课程摘录'?'学校公开课程':'目录推算课程'}</small>{selected.hits.map(c=><strong key={c}>{c}</strong>)}</div>
           <span aria-hidden>→</span>
           <div><small>候选能力 · {p.paths.length} 项</small>{p.paths.map((path,i)=>
             <button key={path.skill} aria-pressed={i===active} onClick={()=>choose(i)}>{path.ability}</button>)}</div>

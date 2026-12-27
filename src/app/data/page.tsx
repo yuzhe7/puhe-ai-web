@@ -1,9 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Database, FileUp, Search, ShieldCheck,
+  Database, FileUp, FileText, Image as ImageIcon, Mic, Search, ShieldCheck,
   CheckCircle2, AlertCircle, Layers3, Code2, Trash2, Sparkles,
 } from 'lucide-react';
 import { Card, SectionHeader, Badge, Loading, Empty, ProgressBar } from '@/components/ui';
@@ -32,25 +31,18 @@ export default function DataPage() {
   const [hits, setHits] = useState<RagHit[] | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [stats, setStats] = useState<{ total: number; byType: Record<string, number> } | null>(null);
-  const [failure,fail]=useState('');
   const [ragBusy, setRagBusy] = useState(false);
+  const [includeDerived, setIncludeDerived] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
     if (t === 'sources' || t === 'rag' || t === 'governance') setTab(t);
-  }, []);
-
-  useEffect(() => {
     fetch('/api/rag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: '产教融合', topK: 1 }) })
       .then((r) => r.json()).then((d) => setStats(d.stats)).catch(() => null);
   }, []);
 
   const upload = async (file?: File | null, useText = false) => {
-    if(busy)return;
-    if(file&&/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)&&file.size>4194304){setResult({ok:false,channel:'未上传',note:'图片不能超过 4 MB。'});return;}
-    if(file&&file.size>5242880){setResult({ok:false,channel:'未上传',note:'文件超过 5 MB，请拆分后上传。'});return;}
-    if(useText&&pasted.length>200000){setResult({ok:false,channel:'未上传',note:'文本超过 20 万字符，请分段提交。'});return;}
     setBusy(true); setResult(null);
     try {
       const fd = new FormData();
@@ -58,8 +50,7 @@ export default function DataPage() {
       else if (file) fd.append('file', file);
       else { setBusy(false); return; }
       const res = await fetch('/api/ingest', { method: 'POST', body: fd });
-      const d = await res.json() as IngestResult & {error?:string};
-      if(!res.ok)throw Error(d.error||'文件无法解析');
+      const d = await res.json() as IngestResult;
       setResult(d);
       if (d.stats) setStats(d.stats);
     } catch (e) { setResult({ ok: false, channel: '请求失败', note: (e as Error).message }); }
@@ -67,56 +58,61 @@ export default function DataPage() {
   };
 
   const doRetrieve = async () => {
-    if (!query.trim()||ragBusy) return;
-    fail('');setHits(null);setExpanded(null);
+    if (!query.trim()) return;
     setRagBusy(true);
     try {
-      const r = await fetch('/api/rag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, topK: 6 }) });
+      const r = await fetch('/api/rag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, topK: 6, includeDerived }) });
       const d = await r.json();
-      if(!r.ok)throw Error(d.error||'检索失败');
       setHits(d.hits || []); setExpanded(d.expanded);
-    } catch(e){fail(e instanceof Error?e.message:'检索失败，请重试');} finally { setRagBusy(false); }
+    } finally { setRagBusy(false); }
   };
 
   return (
-    <div className="study-data mx-auto max-w-[1400px] space-y-5">
-      <div className="lab-head">
-        <div><h2>数据与知识库</h2><p>当前索引含 {stats?.total??'—'} 个文本片段。公开专业目录和招聘原表可单独检索。</p></div>
-        <Link className="btn-primary" href="/majors/library">检索公开数据 ↗</Link>
+    <div className="mx-auto max-w-[1400px] space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex gap-1 rounded-xl border border-ink-200 bg-white p-1">
+          {[
+            { k: 'upload', l: '多模态接入', icon: FileUp }, { k: 'rag', l: 'RAG 检索验证', icon: Search }, { k: 'governance', l: '治理与安全', icon: ShieldCheck }, { k: 'sources', l: '公开数据源', icon: Database },
+          ].map((x) => {
+            const Icon = x.icon;
+            return <button key={x.k} onClick={() => setTab(x.k as typeof tab)} className={`tab flex items-center gap-1.5 ${tab === x.k ? 'tab-active' : ''}`}><Icon size={13} />{x.l}</button>;
+          })}
+        </div>
+        <div className="flex gap-2"><Badge tone="blue"><Database size={11} /> 知识切片 {stats?.total ?? '—'}</Badge><Badge tone="green">端侧 TF-IDF 向量检索</Badge></div>
       </div>
-      <div className="study-switch"><div className="inline-flex">
-        {([['upload','资料入库'],['rag','检索验证'],['governance','数据治理'],['sources','公开数据源']] as const).map(([key,label])=>
-          <button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)} className={tab===key?'text-white':''}>{label}</button>)}
-      </div></div>
 
       {tab === 'upload' && (
         <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
           <div className="space-y-4">
             <Card>
-              <SectionHeader title="上传资料" sub="选择文件后立即上传。只想核对培养方案时，可使用免入库审查。" icon={<FileUp size={16} />} />
-              <Link className="study-text" href="/diagnosis/plan">审查培养方案，不写入知识库 →</Link>
-              <div role="button" aria-disabled={busy} tabIndex={0}
-                onKeyDown={e=>{if(!busy&&(e.key==='Enter'||e.key===' ')){e.preventDefault();fileRef.current?.click();}}}
+              <SectionHeader title="文档 / 图片上传" sub="上传成功后自动切片入库，立即参与 RAG 检索与 AI 诊断" icon={<FileUp size={16} />} extra={<Badge tone="blue">多模态</Badge>} />
+              <div
                 onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
                 onDrop={(e) => { e.preventDefault(); setDrag(false); void upload(e.dataTransfer.files?.[0]); }}
-                onClick={() => !busy&&fileRef.current?.click()}
-                className={`mt-4 grid min-h-[148px] cursor-pointer place-items-center rounded-md border border-dashed p-4 text-center transition-all ${drag ? 'border-brand-500 bg-brand-50' : 'border-ink-200 bg-ink-50/40 hover:border-brand-300 hover:bg-brand-50/30'}`}>
+                onClick={() => fileRef.current?.click()}
+                className={`grid min-h-[168px] cursor-pointer place-items-center rounded-2xl border-2 border-dashed p-6 text-center transition-all ${drag ? 'border-brand-500 bg-brand-50' : 'border-ink-200 bg-ink-50/40 hover:border-brand-300 hover:bg-brand-50/30'}`}>
                 <div>
-                  <FileUp size={24} className="mx-auto text-ink-500"/>
-                  <div className="mt-3 text-sm font-medium">{busy?'正在处理资料…':'拖入文件或点击选择'}</div>
-                  <p className="mt-2 text-xs leading-6 text-ink-500">PDF、DOCX、TXT、MD、CSV、JSON、HTML  · 最大 5 MB，图片限 4 MB</p>
+                  <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-brand-600 shadow-sm"><FileUp size={22} /></div>
+                  <div className="mt-3 text-[13px] font-medium text-ink-800">拖拽文件到此处，或点击选择</div>
+                  <div className="mt-1.5 text-[11px] text-ink-400">支持 TXT / MD / CSV / JSON / DOCX / PDF / PNG / JPG</div>
+                  <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                    {[
+                      { i: FileText, t: '培养方案 / 课程大纲' }, { i: FileText, t: '招聘 JD' },
+                      { i: ImageIcon, t: '截图 → 视觉模型' }, { i: Mic, t: '语音 → Copilot' },
+                    ].map((x, i) => { const I = x.i; return <span key={i} className="chip border-ink-200 bg-white text-[10px] text-ink-500"><I size={11} />{x.t}</span>; })}
+                  </div>
                 </div>
               </div>
-              <input ref={fileRef} type="file" className="hidden" accept=".txt,.md,.csv,.json,.html,.docx,.pdf,image/*" onChange={e=>{void upload(e.target.files?.[0]);e.target.value='';}} />
+              <input ref={fileRef} type="file" className="hidden" accept=".txt,.md,.csv,.json,.html,.docx,.pdf,image/*" onChange={(e) => void upload(e.target.files?.[0])} />
 
               <div className="my-4 flex items-center gap-3 text-[11px] text-ink-300"><div className="h-px flex-1 bg-ink-100" />或粘贴文本<div className="h-px flex-1 bg-ink-100" /></div>
               <input className="input !text-xs" placeholder="文档标题（如：2026版计算机科学与技术培养方案）" value={title} onChange={(e) => setTitle(e.target.value)} />
               <textarea className="input mt-2 min-h-[110px] resize-none !text-xs" placeholder="粘贴培养方案、课程大纲或招聘 JD 正文…" value={pasted} onChange={(e) => setPasted(e.target.value)} />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[10.5px] text-ink-400">{pasted.length} 字 · 至少 11 字</span>
+              <div className="mt-2 flex items-center justify-between">
+                <span className="text-[10.5px] text-ink-400">{pasted.length} 字 · 按句切片，每片 ≤ 200 字</span>
                 <div className="flex gap-2">
                   <button className="btn-ghost !py-1.5 !text-xs" onClick={() => { setPasted(''); setTitle(''); }}><Trash2 size={13} /> 清空</button>
-                  <button className="btn-primary !py-1.5 !text-xs" disabled={busy || pasted.trim().length <= 10} onClick={() => void upload(null, true)}>
+                  <button className="btn-primary !py-1.5 !text-xs" disabled={busy || pasted.trim().length < 10} onClick={() => void upload(null, true)}>
                     {busy ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Sparkles size={13} />} 解析并入库
                   </button>
                 </div>
@@ -129,7 +125,7 @@ export default function DataPage() {
                 <div className="space-y-3">
                   <div className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-[12px] ${result.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
                     {result.ok ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-                    <span className="font-medium">{result.ok ? (result.chunks?'入库成功':'未新增片段') : '入库未完成'}</span>
+                    <span className="font-medium">{result.ok ? '入库成功' : '未能抽取文本'}</span>
                     <span className="ml-auto text-[10.5px] opacity-80">{result.channel}</span>
                   </div>
                   {result.ok && (
@@ -167,7 +163,7 @@ export default function DataPage() {
               ) : <Loading />}
             </Card>
             <Card>
-              <SectionHeader title="质量评分示例" icon={<ShieldCheck size={15} />} />
+              <SectionHeader title="数据质量看板" icon={<ShieldCheck size={15} />} />
               <div className="space-y-3">
                 {QUALITY.map((q) => (
                   <div key={q.k}>
@@ -176,7 +172,7 @@ export default function DataPage() {
                   </div>
                 ))}
               </div>
-              <div className="mt-3 text-[10.5px] leading-relaxed text-ink-400">固定示范值，未测量当前资料。评分 = 30% 完整度 + 25% 新鲜度 + 25% 规范度 + 20% 语义准确度</div>
+              <div className="mt-3 text-[10.5px] leading-relaxed text-ink-400">质量评分 = 30% 完整度 + 25% 新鲜度 + 25% 规范度 + 20% 语义准确度</div>
             </Card>
             <Card className="border-brand-100 bg-brand-50/40">
               <SectionHeader title="端云协同架构" icon={<Code2 size={15} />} />
@@ -193,14 +189,18 @@ export default function DataPage() {
       {tab === 'rag' && (
         <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
           <Card>
-            <SectionHeader title="知识库检索" sub="输入问题，核对召回片段与资料来源。" icon={<Search size={16} />} />
+            <SectionHeader title="RAG 检索验证" sub="输入自然语言问题，查看查询扩展、召回片段与相关度，验证「回答有据可依」" icon={<Search size={16} />} />
             <div className="flex gap-2">
-              <input className="input !text-xs" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (!e.nativeEvent.isComposing&&e.key === 'Enter') void doRetrieve(); }} placeholder="例如：数据结构课程里哪些知识点已经过时？" />
-              <button className="btn-primary !shrink-0 !text-xs" onClick={() => void doRetrieve()} disabled={ragBusy||!query.trim()}>{ragBusy ? '检索中…' : '检索'}</button>
+              <input className="input !text-xs" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void doRetrieve(); }} placeholder="例如：数据结构课程里哪些知识点已经过时？" />
+              <button className="btn-primary !shrink-0 !text-xs" onClick={() => void doRetrieve()} disabled={ragBusy}>{ragBusy ? '检索中…' : '检索'}</button>
             </div>
+            <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11px] text-ink-500">
+              <input type="checkbox" checked={includeDerived} onChange={(e) => { setIncludeDerived(e.target.checked); }} className="accent-brand-600" />
+              包含 821 个「目录推算」专业语料（默认关闭防噪声，例如避免问计算机类问题时误召回「密码科学与技术」）
+            </label>
             {expanded && <div className="mt-2 rounded-lg bg-brand-50 px-3 py-2 text-[10.5px] text-brand-700">跨域术语扩展后的查询：<code>{expanded}</code></div>}
             <div className="mt-4 space-y-2.5">
-              {failure?<p role="alert">{failure}</p>:ragBusy ? <Loading /> : hits?.length ? hits.map((h, i) => (
+              {ragBusy ? <Loading /> : hits?.length ? hits.map((h, i) => (
                 <div key={i} className="rounded-xl border border-ink-100 p-3.5 transition-colors hover:border-brand-200">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="chip border-brand-100 bg-brand-50 font-mono text-[10px] text-brand-700">#{i + 1} · {h.score}</span>
@@ -210,7 +210,7 @@ export default function DataPage() {
                   <p className="mt-2 text-[11.5px] leading-relaxed text-ink-600">{h.text}</p>
                   <div className="mt-2"><ProgressBar value={Math.min(100, h.score * 220)} tone="brand" /></div>
                 </div>
-              )) : <Empty text={hits?"没有匹配片段，请尝试其他关键词":"点击检索查看结果"} />}
+              )) : <Empty text="点击「检索」查看召回结果" />}
             </div>
           </Card>
           <div className="space-y-4">
@@ -234,11 +234,11 @@ export default function DataPage() {
       {tab === 'governance' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
-            <SectionHeader title="数据资产全景" sub="区分公开材料、分析样本和上传资料" icon={<Database size={16} />} />
+            <SectionHeader title="数据资产全景" sub="对应项目书第七章：高校供给侧 + 产业需求侧，宏观 / 中观 / 微观三层" icon={<Database size={16} />} />
             <div className="space-y-3">
               {[
-                { t: '高校供给侧', d: '全国目录 883 种专业，本校公开介绍 37 个专业。62 个分析样本单独计算。', tone: 'brand' },
-                { t: '产业需求侧', d: '石家庄统招表 2,371 条岗位记录。海外职业和技能词表仅作参考。', tone: 'orange' },
+                { t: '高校供给侧', d: '培养方案、课程大纲、知识点清单、毕业要求（37 个本科专业）', tone: 'brand' },
+                { t: '产业需求侧', d: '招聘 JD、行业标准、岗位技能标签（京津冀水利 / 电力 / 数字经济）', tone: 'orange' },
                 { t: '政策与术语', d: '教育强国纲要、审核评估指标、工程教育认证 12 项要求、跨域对齐词典', tone: 'green' },
               ].map((x) => (
                 <div key={x.t} className="rounded-xl border border-ink-100 p-3.5">

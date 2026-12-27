@@ -9,37 +9,25 @@
  */
 import { retrieve, corpusStats } from '../rag';
 import { buildGraph, similarityMatrix, pairSimilarity, competencyDiagnosis, knowledgeGaps, layerNames } from '../graph';
-import { majors, courses, jobs, skills, knowledgePoints, demoStats } from '../dataset';
-import { coursesInScope, majorsInScope, scopeLabel } from '../data-scope';
-import type { DataScope } from '../data-scope';
-import { validScope } from '../validation';
+import { majors, courses, jobs, skills, demoStats } from '../dataset';
 import { simulate, baselinePlan, autoOptimize, generateSyllabus } from '../simulator';
 import { planPath } from '../pathway';
 import type { AgentCard, Layer, Side } from '../types';
 import { publicBenchmark, formatUsd, formatGrowth } from '../public-apis';
+import { moatDetail, SECTOR_OPTIONS } from '../job-market';
+import { computeSkillGap, optimizeKnapsack } from '../reform-lab';
+import { buildPrescription } from '../prescription';
 
 export interface ToolDef {
   name: string;
   label: string;
   description: string;
   parameters: Record<string, unknown>;
-  run: (args: Record<string, unknown>, context: { ownerId?: string }) => { content: string; card?: AgentCard; summary: string };
+  run: (args: Record<string, unknown>) => { content: string; card?: AgentCard; summary: string };
 }
 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const num = (v: unknown, fallback = 5): number => (typeof v === 'number' ? v : Number(v) || fallback);
-const scopedMajor = (value: unknown, scope: DataScope): string => {
-  const requested = str(value);
-  return majorsInScope(scope).find((m) => m.name === requested)?.name
-    || majorsInScope(scope).find((m) => m.name === '计算机科学与技术')?.name
-    || majorsInScope(scope)[0]?.name || '';
-};
-const scopedCourse = (value: unknown, scope: DataScope): string => {
-  const requested = str(value);
-  return coursesInScope(scope).find((c) => c.name === requested)?.name
-    || coursesInScope(scope).find((c) => c.name === '数据结构')?.name
-    || coursesInScope(scope)[0]?.name || '';
-};
 
 export const tools: ToolDef[] = [
   {
@@ -51,16 +39,17 @@ export const tools: ToolDef[] = [
       properties: {
         query: { type: 'string', description: '检索问题，建议使用领域关键词' },
         top_k: { type: 'number', description: '返回片段数量，默认 5' },
+        include_derived: { type: 'boolean', description: '是否包含 821 个目录推算专业的培养方案语料，默认 false（防检索噪声）' },
       },
       required: ['query'],
     },
-    run: (args, { ownerId }) => {
+    run: (args) => {
       const query = str(args.query, '产教融合');
-      const hits = retrieve(query, Math.min(8, Math.max(1, num(args.top_k, 5))), ownerId);
+      const hits = retrieve(query, Math.min(8, Math.max(1, num(args.top_k, 5))), { includeDerived: args.include_derived === true });
       const content = hits.map((h, i) => `[${i + 1}] ${h.title}（${h.sourceType}，相关度 ${h.score}）\n${h.text}`).join('\n\n') || '未检索到相关证据。';
       return {
         content,
-        summary: `召回 ${hits.length} 条证据片段，知识库共 ${corpusStats(ownerId).total} 个切片`,
+        summary: `召回 ${hits.length} 条证据片段，知识库共 ${corpusStats().total} 个切片`,
         card: hits.length ? {
           kind: 'report', title: `RAG 检索证据 · ${query}`,
           payload: { type: 'citations', items: hits.map((h) => ({ source: h.source, title: h.title, snippet: h.text.slice(0, 160), score: h.score })) },
@@ -84,13 +73,13 @@ export const tools: ToolDef[] = [
     run: (args) => {
       const layer = (['macro', 'meso', 'micro'].includes(str(args.layer)) ? str(args.layer) : 'macro') as Layer;
       const sides = (Array.isArray(args.sides) ? args.sides : ['supply', 'demand']) as Side[];
-      const g = buildGraph(layer, sides, scopedMajor(args.focus_major, str(args.scope) === 'all' ? 'all' : 'school'), str(args.scope) === 'all' ? 'all' : 'school');
+      const g = buildGraph(layer, sides, str(args.focus_major, '计算机科学与技术'));
       const typeCount: Record<string, number> = {};
       g.nodes.forEach((n) => { const t = g.categories[n.category]?.name || '其他'; typeCount[t] = (typeCount[t] || 0) + 1; });
       return {
         content: `${layerNames[layer]}：${g.nodes.length} 个节点、${g.links.length} 条关系。节点分布 ${JSON.stringify(typeCount)}。关系样例：${g.links.slice(0, 6).map((l) => `${l.source.split(':').pop()}→${l.target.split(':').pop()}(${l.relation})`).join('；')}`,
         summary: `构建 ${layerNames[layer]}：${g.nodes.length} 节点 / ${g.links.length} 关系`,
-        card: { kind: 'graph', title: layerNames[layer], payload: { layer, sides, focusMajor: scopedMajor(args.focus_major, str(args.scope) === 'all' ? 'all' : 'school'), scope: str(args.scope) === 'all' ? 'all' : 'school', stats: typeCount } },
+        card: { kind: 'graph', title: layerNames[layer], payload: { layer, sides, focusMajor: str(args.focus_major, '计算机科学与技术'), stats: typeCount } },
       };
     },
   },
@@ -105,9 +94,8 @@ export const tools: ToolDef[] = [
       },
     },
     run: (args) => {
-      const scope = validScope(args.scope);
-      const major = str(args.major) ? scopedMajor(args.major, scope) : '';
-      const all = similarityMatrix(scope);
+      const major = str(args.major);
+      const all = similarityMatrix();
       const rows = major
         ? all.filter((c) => c.a === major || c.b === major).filter((c) => c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 6)
         : all.filter((c) => c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -127,10 +115,10 @@ export const tools: ToolDef[] = [
     description: '基于工程教育认证 12 项毕业要求，对比高校培养目标覆盖度与产业岗位能力需求强度，输出四种偏差状态与修订建议。',
     parameters: {
       type: 'object',
-      properties: { major: {type:'string',description:'分析专业'}, scope: {type:'string',enum:['school','all']}, threshold: { type: 'number', description: '偏差阈值，默认 20' } },
+      properties: { threshold: { type: 'number', description: '偏差阈值，默认 20' } },
     },
     run: (args) => {
-      const rows = competencyDiagnosis(args.major ? scopedMajor(args.major,validScope(args.scope)) : undefined);
+      const rows = competencyDiagnosis();
       const gaps = rows.filter((r) => r.state === '培养不足');
       const content = rows.map((r) => `${r.code}. ${r.name}：校内 ${r.schoolWeight} / 产业 ${r.industryWeight}（偏差 ${r.gap > 0 ? '+' : ''}${r.gap}）→ ${r.state}`).join('\n')
         + `\n\n培养不足项：${gaps.map((g) => g.name).join('、') || '无'}`;
@@ -151,10 +139,9 @@ export const tools: ToolDef[] = [
       required: ['course'],
     },
     run: (args) => {
-      const scope = validScope(args.scope);
-      const course = scopedCourse(args.course, scope);
-      const items = knowledgeGaps(course, { scope });
-      if (!items.length) return { content: `未找到课程「${course}」。可选课程：${coursesInScope(scope).slice(0, 12).map((c) => c.name).join('、')}…`, summary: '课程未命中', };
+      const course = str(args.course, '数据结构');
+      const items = knowledgeGaps(course);
+      if (!items.length) return { content: `未找到课程「${course}」。可选课程：${courses.slice(0, 12).map((c) => c.name).join('、')}…`, summary: '课程未命中', };
       const content = items.map((i) => `${i.label}｜${i.name}：${i.reason}。证据：${i.evidence.join('、') || '领域词频统计'}`).join('\n');
       return {
         content,
@@ -185,6 +172,39 @@ export const tools: ToolDef[] = [
     },
   },
   {
+    name: 'generate_report',
+    label: '生成产教融合诊断报告',
+    description: '汇总宏观/中观/微观三维诊断结果，输出面向指定角色（管理者/院系负责人/课程负责人/学生）的结构化报告要点。',
+    parameters: {
+      type: 'object',
+      properties: {
+        major: { type: 'string', description: '目标专业' },
+        course: { type: 'string', description: '目标课程' },
+        role: { type: 'string', enum: ['教育管理者', '院系负责人', '课程负责人', '学生'], description: '报告受众' },
+      },
+    },
+    run: (args) => {
+      const major = str(args.major, '计算机科学与技术');
+      const course = str(args.course, '数据结构');
+      const role = str(args.role, '院系负责人');
+      const sim = similarityMatrix().filter((c) => (c.a === major || c.b === major) && c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 3);
+      const comp = competencyDiagnosis();
+      const gaps = knowledgeGaps(course);
+      const content = [
+        `【三维诊断摘要 · 面向${role}】`,
+        `宏观：${major} 同质化风险 TOP3 → ${sim.map((s) => `${s.a === major ? s.b : s.a}(${s.score})`).join('、')}`,
+        `中观：培养不足能力 ${comp.filter((c) => c.state === '培养不足').map((c) => c.name).join('、')}；过度培养 ${comp.filter((c) => c.state === '过度培养').map((c) => c.name).join('、') || '无'}`,
+        `微观：${course} 需调整知识点 ${gaps.filter((g) => g.label !== '保持').length} 项，其中应新增 ${gaps.filter((g) => g.label === '应新增').length} 项`,
+        `数据规模：${demoStats.sampledMajors} 个抽样专业 / ${demoStats.courseCount} 门课程 / ${demoStats.knowledgePointCount} 个知识点 / ${demoStats.jdTotal.toLocaleString()} 条岗位需求`,
+      ].join('\n');
+      return {
+        content,
+        summary: `已生成面向${role}的三维诊断报告`,
+        card: { kind: 'report', title: `${major} · 产教融合诊断报告（${role}）`, payload: { type: 'report', major, course, role, sim, comp, gaps } },
+      };
+    },
+  },
+  {
     name: 'benchmark_career',
     label: '国际职业公开数据对标',
     description: '按平台岗位或美国职业名查询 BLS OEWS May 2025 / O*NET 31.0 公开薪资与就业增长参照，严格标注美国口径，不参与本校诊断计算。',
@@ -210,43 +230,6 @@ export const tools: ToolDef[] = [
     },
   },
   {
-    name: 'generate_report',
-    label: '生成产教融合诊断报告',
-    description: '汇总宏观/中观/微观三维诊断结果，输出面向指定角色（管理者/院系负责人/课程负责人/学生）的结构化报告要点。',
-    parameters: {
-      type: 'object',
-      properties: {
-        major: { type: 'string', description: '目标专业' },
-        course: { type: 'string', description: '目标课程' },
-        role: { type: 'string', enum: ['教育管理者', '院系负责人', '课程负责人', '学生'], description: '报告受众' },
-      },
-    },
-    run: (args) => {
-      const scope = validScope(args.scope);
-      const major = scopedMajor(args.major, scope);
-      const course = scopedCourse(args.course, scope);
-      const role = str(args.role, '院系负责人');
-      const sim = similarityMatrix(scope).filter((c) => (c.a === major || c.b === major) && c.a !== c.b).sort((a, b) => b.score - a.score).slice(0, 3);
-      const comp = competencyDiagnosis(major);
-      const gaps = knowledgeGaps(course, { scope });
-      const scopedCourses = coursesInScope(scope);
-      const courseNames = new Set(scopedCourses.map((c) => c.name));
-      const kpCount = knowledgePoints.filter((k) => k.courseNames.some((name) => courseNames.has(name))).length;
-      const content = [
-        `【三维诊断摘要 · 面向${role} · ${scopeLabel(scope)}】`,
-        `宏观：${major} 同质化风险 TOP3 → ${sim.map((s) => `${s.a === major ? s.b : s.a}(${s.score})`).join('、')}`,
-        `中观：培养不足能力 ${comp.filter((c) => c.state === '培养不足').map((c) => c.name).join('、')}；过度培养 ${comp.filter((c) => c.state === '过度培养').map((c) => c.name).join('、') || '无'}`,
-        `微观：${course} 需调整知识点 ${gaps.filter((g) => g.label !== '保持').length} 项，其中应新增 ${gaps.filter((g) => g.label === '应新增').length} 项`,
-        `数据规模：${majorsInScope(scope).length} 个专业 / ${scopedCourses.length} 门课程 / ${kpCount} 个知识点 / ${demoStats.jdTotal.toLocaleString()} 条岗位需求`,
-      ].join('\n');
-      return {
-        content,
-        summary: `已生成面向${role}的三维诊断报告`,
-        card: { kind: 'report', title: `${major} · 产教融合诊断报告（${role}）`, payload: { type: 'report', major, course, role, scope, sim, comp, gaps } },
-      };
-    },
-  },
-  {
     name: 'simulate_reform',
     label: '培养方案改革沙盘（What-if 模拟）',
     description: '给定专业、目标岗位与课程改革动作（学时调整 / 新增产业模块 / 精简课程），实时重算岗位匹配度、能力均衡度、现代工具覆盖、实践占比与学时成本；optimize=true 时在学时预算内自动寻优。',
@@ -260,14 +243,13 @@ export const tools: ToolDef[] = [
       },
     },
     run: (args) => {
-      const scope = validScope(args.scope);
-      const major = scopedMajor(args.major, scope);
+      const major = str(args.major, '计算机科学与技术');
       const job = str(args.target_job, 'AI应用开发工程师');
       const optimize = args.optimize === true || args.optimize === 'true';
       const opt = optimize ? autoOptimize(major, job, Math.max(0, Math.min(96, num(args.budget, 48)))) : { plan: baselinePlan(major, job), trace: [] as string[] };
       const r = simulate(opt.plan);
       const content = [
-        `【培养方案改革沙盘 · ${major} → ${job} · ${scopeLabel(scope)}】`,
+        `【培养方案改革沙盘 · ${major} → ${job}】`,
         `岗位匹配度 ${r.before.match} → ${r.after.match}（${r.after.match - r.before.match > 0 ? '+' : ''}${(r.after.match - r.before.match).toFixed(1)}）`,
         `能力均衡度 ${r.before.balance} → ${r.after.balance}；现代工具覆盖 ${r.before.modern} → ${r.after.modern}`,
         `实践学时占比 ${r.before.practice}% → ${r.after.practice}%；总学时 ${r.before.totalHours} → ${r.after.totalHours}`,
@@ -296,9 +278,8 @@ export const tools: ToolDef[] = [
       required: ['job'],
     },
     run: (args) => {
-      const scope = validScope(args.scope);
       const job = str(args.job, 'AI应用开发工程师');
-      const major = scopedMajor(args.major, scope);
+      const major = str(args.major, '计算机科学与技术');
       const known = Array.isArray(args.known) ? (args.known as unknown[]).filter((x) => typeof x === 'string').slice(0, 40) as string[] : [];
       const p = planPath(job, major, known);
       const content = [
@@ -328,9 +309,8 @@ export const tools: ToolDef[] = [
       required: ['course'],
     },
     run: (args) => {
-      const scope = validScope(args.scope);
-      const course = scopedCourse(args.course, scope);
-      const plan = { ...baselinePlan(scopedMajor(args.major, scope), str(args.target_job, 'AI应用开发工程师')) };
+      const course = str(args.course, '数据结构');
+      const plan = { ...baselinePlan(str(args.major, '计算机科学与技术'), str(args.target_job, 'AI应用开发工程师')) };
       const md = generateSyllabus(course, plan);
       return {
         content: md.slice(0, 1400),
@@ -339,44 +319,187 @@ export const tools: ToolDef[] = [
       };
     },
   },
-];
-
-for (const tool of tools) {
-  const properties = tool.parameters.properties as Record<string, unknown> | undefined;
-  tool.parameters = {
-    ...tool.parameters,
-    properties: {
-      scope: { type: 'string', enum: ['school', 'all'], description: '数据范围；school 为试点校，all 为全国观察池。以服务端当前会话范围为准' },
-      ...(properties || {}),
+  {
+    name: 'query_job_moat',
+    label: '测算专业就业护城河与竞争网络（统招公开证据）',
+    description: '基于石家庄 2026 事业单位统招 2,371 条岗位快照，计算指定专业的精确代码岗位数、含专业类扩展岗位数、竞争专业数与护城河指数，支持按岗位编制分层（全部/教育/医疗/综合管理/其他专技）纠偏。',
+    parameters: {
+      type: 'object',
+      properties: {
+        major: { type: 'string', description: '专业名称或 6 位专业代码（如：软件工程 或 080902）' },
+        sector: { type: 'string', enum: ['all', 'edu', 'med', 'mgmt', 'tech'], description: '岗位分层口径，默认 all（全量）' },
+      },
+      required: ['major'],
     },
-  };
-}
+    run: (args) => {
+      const sec = SECTOR_OPTIONS.some((s) => s.key === args.sector) ? str(args.sector) : 'all';
+      const d = moatDetail(str(args.major, '计算机科学与技术'), sec as 'all' | 'edu' | 'med' | 'mgmt' | 'tech');
+      const s = d.summary;
+      const content = [
+        `【就业护城河 · ${s.name}（${s.code}）· ${d.sectorLabel}】`,
+        `精确 6 位代码点名岗位 ${s.exactJobs} 条；含 4 位专业类代码扩展后共可报 ${s.expandedJobs} 条（其中仅靠专业类命中 ${s.classOnlyJobs} 条），另有不限专业岗位 ${d.unlimitedCount} 条全员可报。`,
+        `覆盖用人单位 ${s.units} 家，计划招聘 ${s.headcount} 人；平均每条岗位同时向 ${s.avgAccepted} 个本科专业开放，护城河指数 ${s.moatScore ?? '样本不足'}（机会广度 ${d.formula.breadth}、竞争排他度 ${d.formula.exclusivity}）。`,
+        `统招附加门槛占比 ${s.restrictShare}%；主要门槛标签：${s.tagsTop.slice(0, 5).join('、') || '无集中标签'}。`,
+        `竞争最激烈的对手专业：${d.coMajors.slice(0, 5).map((c) => `${c.name}（共同可报 ${c.coJobs} 岗，重叠 ${c.jobOverlapPct}%）`).join('；') || '暂无'}。`,
+        `同一专业各分层对照：${d.sectorStats.map((x) => `${x.label} ${x.count} 条(护城河 ${x.moatScore ?? '—'})`).join('；')}。`,
+        `数据来源：石家庄市 2026 年事业单位公开招聘岗位计划表本地快照（${d.parserMeta.version}），公开证据口径，非演示推算。`,
+      ].join('\n');
+      return {
+        content,
+        summary: `${s.name}（${d.sectorLabel}）可报 ${s.expandedJobs} 岗，护城河 ${s.moatScore ?? '—'}`,
+        card: {
+          kind: 'report',
+          title: `${s.name} · 就业护城河（${d.sectorLabel}）`,
+          payload: { rows: d.coMajors.slice(0, 8).map((c) => ({ name: c.name, score: c.coJobs, label: `${c.coJobs} 个共同岗位` })) },
+        },
+      };
+    },
+  },
+  {
+    name: 'compute_skill_gap',
+    label: '计算专业课程技能缺口四象限与三张课程清单',
+    description: '对标指定演示岗位，计算专业现有课程在岗位技能池上的覆盖分与需求分布，识别高需求低覆盖的技能真空带，输出保持强化、新增补足（含拟新设模块）与学时复核三张清单。改革演示口径。',
+    parameters: {
+      type: 'object',
+      properties: {
+        major: { type: 'string', description: '专业名称或专业代码' },
+        target_job: { type: 'string', description: '目标演示岗位名称（如：Java后端开发工程师），留空自动匹配' },
+      },
+      required: ['major'],
+    },
+    run: (args) => {
+      const g = computeSkillGap(str(args.major, '计算机科学与技术'), undefined, undefined);
+      // 若指定了目标岗位标题，按标题精确匹配后重算
+      const jHit = args.target_job ? jobs.find((j) => j.title === str(args.target_job) || j.title.includes(str(args.target_job))) : undefined;
+      const r = jHit && jHit.id !== g.focusJob.id ? computeSkillGap(str(args.major, '计算机科学与技术'), jHit.id) : g;
+      const vac = r.points.filter((p) => p.quadrant === '真空带').sort((a, b) => b.x - a.x).slice(0, 8);
+      const content = [
+        `【技能缺口四象限 · ${str(args.major, '软件工程')} ↔ ${r.focusJob.title}】`,
+        `课程来源：${r.courseOrigin}；行业参照：${r.industry}（参与评估技能 ${r.points.length} 项）。`,
+        `象限分布：技能真空带 ${r.summary.vacuum} 项，优势匹配 ${r.summary.advantage} 项，高覆盖低急需 ${r.summary.overCover} 项；平均课程覆盖分 ${r.summary.meanCover}/100。`,
+        `优先真空技能（需求/当前覆盖）：${vac.map((p) => `${p.name}（${p.x}/${p.y}）`).join('、') || '无明显真空带'}。`,
+        `新增补足建议：${r.addCourses.slice(0, 6).map((c) => `${c.name}（${c.isNewModule ? '拟新设' : '现有课'} ${c.credits}学分）`).join('、') || '现有课程已基本覆盖'}。`,
+        `保持强化代表课：${r.keepCourses.slice(0, 6).map((c) => c.name).join('、') || '按现有主干课执行'}。`,
+        `说明：本结果属改革模拟口径（演示岗位与确定性契合算法），不与 2,371 条统招岗位数混算。`,
+      ].join('\n');
+      return {
+        content,
+        summary: `${r.focusJob.title} 技能真空 ${r.summary.vacuum} 项，建议补足 ${r.addCourses.length} 项`,
+        card: {
+          kind: 'report',
+          title: `技能缺口四象限 · ${r.focusJob.title}`,
+          payload: { rows: vac.map((p) => ({ name: p.name, score: p.x, label: `需求 ${p.x} / 覆盖 ${p.y}` })) },
+        },
+      };
+    },
+  },
+  {
+    name: 'optimize_credit_knapsack',
+    label: '学分约束 0/1 背包选课与排课优化',
+    description: '在给定学分预算内用精确 0/1 背包动态规划求边际技能价值最大的增选课程组合，并施加单学期新增学分上限与先修关系约束输出排课建议。',
+    parameters: {
+      type: 'object',
+      properties: {
+        target_job: { type: 'string', description: '目标演示岗位名称，默认 AI应用开发工程师' },
+        budget: { type: 'number', description: '可用学分预算（2–40），默认 12' },
+        major: { type: 'string', description: '基础专业名称或代码（在其基础上增选，优先采用已启用校本课表），可留空' },
+        semester_cap: { type: 'number', description: '单学期新增学分上限，默认 8' },
+      },
+    },
+    run: (args) => {
+      const jHit = args.target_job ? jobs.find((j) => j.title === str(args.target_job) || j.title.includes(str(args.target_job))) : jobs[0];
+      const k = optimizeKnapsack(jHit?.id, num(args.budget, 12), str(args.major, '') || undefined, { semesterCap: num(args.semester_cap, 8) });
+      const content = [
+        `【学分背包优化 · 目标 ${k.job.title} · 预算 ${k.budget} 学分】`,
+        `已用 ${k.usedCredits} 学分 / ${k.usedHours} 学时（剩余 ${k.remainingCredits} 学分），DP 总价值 ${k.dpScore} 分，对照贪心 ${k.greedyScore} 分。`,
+        `最优选课组合：${k.selected.map((c) => `${c.name}（${c.credits}学分，建议第${c.suggestedSemester || '-'}学期）`).join('、') || '预算不足未选课'}。`,
+        k.mode === 'augment' ? `增选前后岗位匹配率：${k.beforeMatch}% → ${k.afterMatch}%（课程来源优先校本方案）。` : `纯选课包加权匹配率 ${k.packMatch}%。`,
+        `排课约束：单学期新增学分上限 ${k.semesterCap} 学分（第 2–7 学期），共排入 ${k.roadmap.reduce((s, r) => s + r.addedCourses.length, 0)} 门新增课；先修风险提醒 ${k.prereqIssues.length} 项。`,
+      ].join('\n');
+      return {
+        content,
+        summary: `预算 ${k.budget} 学分选出 ${k.selected.length} 门课（${k.usedCredits} 学分）`,
+        card: {
+          kind: 'report',
+          title: `学分背包最优选课（${k.budget} 学分预算）`,
+          payload: { rows: k.selected.slice(0, 8).map((c) => ({ name: c.name, score: +(c.value * 100).toFixed(0), label: `${c.credits} 学分 · 第 ${c.suggestedSemester || '-'} 学期` })) },
+        },
+      };
+    },
+  },
+  {
+    name: 'build_course_prescription',
+    label: '生成专业课程改革处方单摘要（含在线导出链接）',
+    description: '汇总专业的真实统招岗位证据、课程改革保留/新增/复核三清单、改前改后匹配率与 8 学期排课约束，给出可在线查看、送入沙盘闭环与导出标准 Word 的处方单链接。',
+    parameters: {
+      type: 'object',
+      properties: {
+        major: { type: 'string', description: '专业名称或专业代码（如：软件工程）' },
+        target_job: { type: 'string', description: '参照演示岗位名称，留空自动选最匹配岗位' },
+      },
+      required: ['major'],
+    },
+    run: (args) => {
+      const jHit = args.target_job ? jobs.find((j) => j.title === str(args.target_job) || j.title.includes(str(args.target_job))) : undefined;
+      const d = buildPrescription(str(args.major, '软件工程'), jHit?.id);
+      const link = `/employability/prescription?major=${encodeURIComponent(d.meta.code)}&job=${encodeURIComponent(d.demoReform.targetJob.id)}`;
+      const rx = d.demoReform;
+      const content = [
+        `【课程改革处方单 · ${d.meta.name}（${d.meta.code}）】`,
+        `公开证据：精确代码岗位 ${d.publicEvidence.exactJobs} 条，含专业类扩展 ${d.publicEvidence.expandedJobs} 条；改革演示目标岗位「${rx.targetJob.title}」。`,
+        `课程来源：${d.meta.courseOrigin}；预计投入新增 ${rx.addCredits} 学分 / ${rx.addHours} 学时。`,
+        `目标岗位加权匹配率预计由 ${rx.beforeMatch}% 提升至 ${rx.afterMatch}%（演示口径）。`,
+        `新增补足重点：${rx.addCourses.slice(0, 5).map((c) => `${c.name}（${c.isNewModule ? '拟新设模块' : '现有课'}）`).join('、') || '按现有课程结构深化'}。`,
+        `排课与先修：单学期新增上限 ${rx.semesterCap} 学分，先修校验提示 ${rx.prereqIssues.length} 项；教研室审议栏已附于处方单末尾。`,
+        `在线处方单（支持送入沙盘闭环与下载标准 Word .docx）：${link}`,
+      ].join('\n');
+      return {
+        content,
+        summary: `已生成 ${d.meta.name} 处方单摘要与在线链接`,
+        card: {
+          kind: 'report',
+          title: `${d.meta.name} · 课程改革处方单`,
+          payload: {
+            link,
+            rows: rx.addCourses.slice(0, 8).map((c) => ({ name: c.name, score: c.credits, label: `${c.credits} 学分 · ${c.hours} 学时` })),
+          },
+        },
+      };
+    },
+  },
+];
 
 export const toolSchemas = tools.map((t) => ({
   type: 'function' as const,
   function: { name: t.name, description: t.description, parameters: t.parameters },
 }));
 
-export function runTool(name: string, args: Record<string, unknown> = {}, scope: DataScope = 'school', ownerId?: string) {
+export function runTool(name: string, args: Record<string, unknown> = {}) {
   const t = tools.find((x) => x.name === name);
   if (!t) return { content: `未知工具 ${name}`, summary: '工具调用失败' };
-  try { return t.run({ ...args, scope: validScope(scope) }, { ownerId }); } catch (e) {
+  try { return t.run(args); } catch (e) {
     return { content: `工具执行异常：${(e as Error).message}`, summary: '工具执行异常' };
   }
 }
 
 /** 意图 → 工具链（本地确定性引擎使用，同时也是 LLM 的 few-shot 规划参考） */
-export function routeIntent(query: string, scope: DataScope = 'school'): { name: string; args: Record<string, unknown> }[] {
+export function routeIntent(query: string): { name: string; args: Record<string, unknown> }[] {
   const q = query.trim();
-  const scopedMajors = majorsInScope(scope);
-  const scopedCourses = coursesInScope(scope);
-  const majorHit = scopedMajors.find((m) => q.includes(m.name));
-  const courseHit = scopedCourses.find((c) => q.includes(c.name));
+  const majorHit = majors.find((m) => q.includes(m.name));
+  const courseHit = courses.find((c) => q.includes(c.name));
   const jobHit = jobs.find((j) => q.includes(j.title) || j.title.includes(q.slice(0, 4)));
   const plan: { name: string; args: Record<string, unknown> }[] = [
     { name: 'retrieve_knowledge', args: { query: q, top_k: 4 } },
   ];
-  if (/报告|汇报|总结|白皮书/.test(q)) {
+  if (/护城河|统招|事业编|事业单位|竞争专业|共现|我能报|可报岗位/.test(q)) {
+    plan.push({ name: 'query_job_moat', args: { major: majorHit?.name || q.match(/[0-9]{6}K?/)?.[0] || '计算机科学与技术', sector: /教师|教育/.test(q) ? 'edu' : /医疗|医院|卫生/.test(q) ? 'med' : /管理/.test(q) ? 'mgmt' : 'all' } });
+  } else if (/处方单/.test(q)) {
+    plan.push({ name: 'build_course_prescription', args: { major: majorHit?.name || '计算机科学与技术', target_job: jobHit?.title } });
+  } else if (/背包|学分预算|学分优化|学分约束/.test(q)) {
+    plan.push({ name: 'optimize_credit_knapsack', args: { target_job: jobHit?.title || 'AI应用开发工程师', budget: 12, major: majorHit?.name || '' } });
+  } else if (/技能缺口|真空带|四象限/.test(q)) {
+    plan.push({ name: 'compute_skill_gap', args: { major: majorHit?.name || '计算机科学与技术', target_job: jobHit?.title || 'AI应用开发工程师' } });
+  } else if (/报告|汇报|总结|白皮书/.test(q)) {
     // 复杂意图走完整「宏观 → 中观 → 微观 → 报告」递进式工具链
     plan.push(
       { name: 'analyze_similarity', args: { major: majorHit?.name || '计算机科学与技术' } },
@@ -396,6 +519,8 @@ export function routeIntent(query: string, scope: DataScope = 'school'): { name:
     plan.push({ name: 'diagnose_competency', args: {} });
   } else if (/相似|同质|重复|对比|专业/.test(q)) {
     plan.push({ name: 'analyze_similarity', args: { major: majorHit?.name || '' } });
+  } else if (/美国|BLS|国际对照|国际对标|国际职业|海外薪资/.test(q)) {
+    plan.push({ name: 'benchmark_career', args: { job: jobHit?.title || q.slice(0, 8) } });
   } else if (/岗位|招聘|薪资|技能需求|JD/.test(q)) {
     plan.push({ name: 'profile_job', args: { job: jobHit?.title || q.slice(0, 6) } });
   } else {
@@ -404,7 +529,7 @@ export function routeIntent(query: string, scope: DataScope = 'school'): { name:
   if (/图谱|节点|关系/.test(q) && !plan.some((p) => p.name === 'query_graph')) {
     plan.push({ name: 'query_graph', args: { layer: /知识点|技能/.test(q) ? 'micro' : /能力/.test(q) ? 'meso' : 'macro', sides: ['supply', 'demand'], focus_major: majorHit?.name || '计算机科学与技术' } });
   }
-  return plan.map((step) => ({ ...step, args: { ...step.args, scope } }));
+  return plan;
 }
 
 export const toolOverview = {

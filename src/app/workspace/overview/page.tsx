@@ -40,7 +40,7 @@ const CAPABILITIES = [
 
 /** 3 分钟现场演示路径：每条都指向六项能力中可被当场验证的一环 */
 const DEMO_STEPS = [
-  { at: '0:00', href: '/majors', title: '专业目录建档', desc: '62 个专业按类别归档 + 同质化风险降序，卡片带参直达沙盘、诊断、路径', tag: '多 Agent 检索' },
+  { at: '0:00', href: '/majors', title: '专业目录建档', desc: '883 个专业按教育部目录归档，62 个精选样本直达沙盘、诊断、路径', tag: '多 Agent 检索' },
   { at: '0:40', href: '/simulate', title: '改革沙盘预演', desc: '拖学时滑杆、增产业模块，KPI 与五维雷达实时重算并给出寻优方案', tag: 'What-if 预演' },
   { at: '1:30', href: '/copilot', title: '对话式诊断', desc: '一句话提问，现场看五智能体分工、工具调用轨迹与 [n] 引用溯源', tag: '工具集成' },
   { at: '2:20', href: '/graph', title: '图谱交叉验证', desc: '点开任一知识点，查看课程 ↔ 岗位双向关联与拓扑相似度如何进入诊断', tag: '图谱检索' },
@@ -133,7 +133,7 @@ export default function HomePage() {
             </p>
             <div className="mt-5 flex flex-wrap gap-2.5">
               <Link href="/copilot" className="btn-primary"><Bot size={16} /> 开始 AI 诊断对话 <ArrowRight size={14} /></Link>
-              <Link href="/majors" className="btn-ghost"><BookOpen size={16} /> 浏览热门专业目录</Link>
+              <Link href="/majors" className="btn-ghost"><BookOpen size={16} /> 浏览专业目录</Link>
               <Link href="/simulate" className="btn-ghost"><SlidersHorizontal size={16} /> 进入改革沙盘</Link>
               <Link href="/research" className="btn-ghost"><Microscope size={16} /> Deep Research</Link>
               <Link href="/models" className="btn-ghost"><PlugZap size={16} /> 接入大模型 API</Link>

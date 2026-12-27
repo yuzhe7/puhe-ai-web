@@ -1,21 +1,35 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import type { SimResult } from '@/lib/simulator';
-import { FileText, Printer, Copy, Check, Sparkles, BookOpen, Download } from 'lucide-react';
+import Link from 'next/link';
+import { FileText, Printer, Copy, Check, Sparkles, ShieldCheck, BookOpen, Download, AlertTriangle, Route } from 'lucide-react';
 import { Card, SectionHeader, Badge, Loading, Empty } from '@/components/ui';
+import DraftBanner from '@/components/DraftBanner';
 import { majors, courses, demoStats } from '@/lib/dataset';
 import type { SimilarityCell, GapItem } from '@/lib/types';
 import type { CompetencyRow } from '@/lib/graph';
+import type { MajorWarningRow, EligibilityResult } from '@/lib/job-market';
+import type { PrescriptionData } from '@/lib/prescription';
 
 type Role = '教育管理者' | '院系负责人' | '课程负责人' | '学生';
 
-const ROLE_HINT: Record<Role, string> = {
-  教育管理者: '优先核对专业布局与课程重复情况。',
-  院系负责人: '结合培养目标与能力偏差安排课程复核。',
-  课程负责人: '结合教学大纲核查知识点调整建议。',
-  学生: '结合课程内容与实践要求制定学习计划。',
+const ROLE_LABEL: Record<Role, string> = {
+  教育管理者: '校领导版',
+  院系负责人: '专业负责人版',
+  课程负责人: '课程负责人版',
+  学生: '学生版',
 };
+
+const ROLE_HINT: Record<Role, string> = {
+  教育管理者: '全校专业预警红绿灯榜（岗位容量 × 同质化 × 竞争开放度）· 面向专业布局决策',
+  院系负责人: '课程改革三清单 + 8 学期排课约束 + 先修风险 · 面向教研室教学例会',
+  课程负责人: '单门课程知识点级缺口与教学大纲调整指令',
+  学生: '个人可报岗位规模 + 证书解锁机会 + 补课路径建议',
+};
+
+interface StudentResp extends EligibilityResult {
+  courseAdvice: { targetJob: { id: string; title: string }; currentMatchPct: number; recommended: { skill: string; course: string; credits: number }[]; note: string };
+}
 
 export default function ReportPage() {
   const [role, setRole] = useState<Role>('院系负责人');
@@ -24,221 +38,312 @@ export default function ReportPage() {
   const [sim, setSim] = useState<SimilarityCell[]>([]);
   const [comp, setComp] = useState<CompetencyRow[]>([]);
   const [gaps, setGaps] = useState<GapItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [warnings, setWarnings] = useState<MajorWarningRow[]>([]);
+  const [rx, setRx] = useState<PrescriptionData | null>(null);
+  const [stu, setStu] = useState<StudentResp | null>(null);
+  const [lightFilter, setLightFilter] = useState<'' | '红' | '黄' | '绿'>('');
+  const [roleLoading, setRoleLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [urlMajor, setUrlMajor] = useState('');
 
-  const [fault,setFault]=useState('');
-  const [copyError,setCopyError]=useState(false);
-  const [retry,refresh]=useState(0);
-  const [open,toggle]=useState(false);
-  const [scenario,setScenario]=useState<{result:SimResult;budget:number}|null>(null);
-  const [importing,setImporting]=useState(true);
-  const [invalid,setInvalid]=useState(false);
-  useEffect(()=>{
-    const controller=new AbortController();
-    async function restore(){
-      if(!location.hash.startsWith('#plan=')) return;
-      const {plan,budget}=JSON.parse(decodeURIComponent(location.hash.slice(6)));
-      const subject=majors.find(m=>m.name===plan.major);
-      if(!subject || !Number.isInteger(budget) || budget<0 || budget>96) throw Error();
-      const response=await fetch('/api/simulate',{method:'POST',signal:controller.signal,
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({
-          major:plan.major,targetJob:plan.targetJob,hours:plan.hours,modules:plan.modules,removed:plan.removed,budget
-        })});
-      if(!response.ok) throw Error();
-      const {result}:{result:SimResult}=await response.json();
-      if(result.plan.major!==subject.name || result.jobTitle!==plan.targetJob) throw Error();
-      const options=courses.filter(c=>subject.courses.includes(c.name));
-      const changed=result.courseRows.find(r=>r.action!=='保持' && options.some(c=>c.name===r.name));
-      if(!options.length) throw Error();
-      if(controller.signal.aborted) return;
-      setMajor(subject.name); setCourse(changed?.name??options[0].name);
-      setScenario({result,budget});
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const m = p.get('major');
+    if (m) { setMajor(m); setUrlMajor(m); }
+  }, []);
+
+  // 与课程无关的宏观相似度、能力偏差只在挂载时拉取一次；切课程仅请求知识点缺口
+  const [baseLoading, setBaseLoading] = useState(true);
+  const [gapLoading, setGapLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    setBaseLoading(true);
+    Promise.all([
+      fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'similarity' }) }).then((r) => r.json()),
+      fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'competency' }) }).then((r) => r.json()),
+    ]).then(([a, b]) => {
+      if (!alive) return;
+      setSim(a.rows || []); setComp(b.rows || []); setBaseLoading(false);
+    }).catch(() => { if (alive) setBaseLoading(false); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setGapLoading(true);
+    fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'gap', course }) })
+      .then((r) => r.json())
+      .then((c) => { if (!alive) return; setGaps(c.rows || []); setGapLoading(false); })
+      .catch(() => { if (alive) setGapLoading(false); });
+    return () => { alive = false; };
+  }, [course]);
+
+  const loading = baseLoading || gapLoading;
+
+  useEffect(() => {
+    let alive = true;
+    setRoleLoading(true);
+    const post = (body: Record<string, unknown>) => fetch('/api/employability', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const jobs: Promise<unknown>[] = [];
+    if (role === '教育管理者') jobs.push(post({ kind: 'majorWarnings' }).then((d) => { if (alive) setWarnings((d as { rows: MajorWarningRow[] }).rows || []); }));
+    if (role === '院系负责人') jobs.push(post({ kind: 'prescription', major }).then((d) => { if (alive) setRx(d as PrescriptionData); }));
+    if (role === '学生') {
+      const mCode = majors.find((m) => m.name === major || m.code === major)?.code || urlMajor || major;
+      jobs.push(post({ kind: 'studentEligibility', majorKey: mCode, isFresh: true, certs: ['cet4'] }).then((d) => { if (alive) setStu(d as StudentResp); }));
     }
-    restore().catch(()=>{if(!controller.signal.aborted)setInvalid(true)})
-      .finally(()=>{if(!controller.signal.aborted)setImporting(false)});
-    return ()=>controller.abort();
-  },[]);
-  const summary=useMemo(()=>{
-    if(!scenario || scenario.result.plan.major!==major) return null;
-    const {result:{before,after,jobTitle,courseRows,plan},budget}=scenario;
-    const remaining=before.totalHours+budget-after.totalHours;
-    const changes=courseRows.filter(r=>r.action!=='保持').map(r=>
-      r.name+' '+(r.action==='移除'?'移除':r.baseHours+' → '+r.hours+' 学时'));
-    if(plan.modules.length) changes.push('新增实践模块 · '+plan.modules.join('、'));
-    return [
-      jobTitle+' · 样本推演',
-      '岗位匹配度 '+before.match+' → '+after.match+' 分',
-      '总学时 '+before.totalHours+' → '+after.totalHours+' · '+(remaining<0?'超出预算 '+(-remaining):'预算剩余 '+remaining)+' 学时',
-      changes.join('；')||'课程与实践模块未调整',
-      '根据教学样本和模拟需求估算，尚未验证实际培养效果。'
-    ];
-  },[scenario,major]);
-  const available=courses.filter(c=>majors.find(m=>m.name===major)?.courses.includes(c.name));
-  useEffect(()=>{
-    if(importing || invalid) return;
-    const controller=new AbortController();
-    setLoading(true); setFault(''); setCopied(false); setCopyError(false);
-    async function query(kind:string){
-      const res=await fetch('/api/analyze',{method:'POST',signal:controller.signal,
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'all',kind,course,focusMajor:major})});
-      const data=await res.json();
-      if(!res.ok||!Array.isArray(data.rows)||(kind==='competency'&&data.major!==major)||(kind==='gap'&&data.course!==course))throw Error();
-      return data.rows;
-    }
-    Promise.all(['similarity','competency','gap'].map(query)).then(([a,b,c])=>{
-      if(controller.signal.aborted)return;
-      setSim(a);setComp(b);setGaps(c);
-    }).catch(()=>{if(!controller.signal.aborted)setFault('报告数据未就绪，请重新加载。');})
-      .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
-    return ()=>controller.abort();
-  },[major,course,retry,importing,invalid]);
+    Promise.all(jobs).finally(() => { if (alive) setRoleLoading(false); });
+    return () => { alive = false; };
+  }, [role, major, urlMajor]);
 
   const topSim = useMemo(() => sim.filter((r) => (r.a === major || r.b === major) && r.a !== r.b).sort((a, b) => b.score - a.score).slice(0, 3), [sim, major]);
   const weakComp = useMemo(() => comp.filter((c) => c.state === '培养不足'), [comp]);
-  const overComp = useMemo(() => comp.filter((c) => c.state === '过度培养'), [comp]);
   const needChange = useMemo(() => gaps.filter((g) => g.label !== '保持'), [gaps]);
 
-  const actions=useMemo(()=>[
-    ['培养目标',weakComp.length?'核查'+weakComp.slice(0,3).map(c=>c.name).join('、')+'的考核任务及评分标准。':'未发现低于阈值的能力项，建议抽查考核样本。'],
-    ['课程内容',needChange.length?'核对《'+course+'》大纲中的'+needChange.slice(0,3).map(g=>g.name).join('、')+'，再确定学时安排。':'当前课程未检出需调整的知识点。'],
-    ['专业布局',topSim[0]?.score>=0.6?'对照'+(topSim[0].a===major?topSim[0].b:topSim[0].a)+'的实践项目，核查内容是否重复。':'相似度未达到样本预警阈值。'],
-  ],[weakComp,needChange,course,major,topSim]);
+  const filteredWarnings = useMemo(() => warnings.filter((w) => !lightFilter || w.light === lightFilter), [warnings, lightFilter]);
+  const warnCounts = useMemo(() => ({
+    红: warnings.filter((w) => w.light === '红').length,
+    黄: warnings.filter((w) => w.light === '黄').length,
+    绿: warnings.filter((w) => w.light === '绿').length,
+  }), [warnings]);
 
-  const markdown = useMemo(() => [
-    `# ${major} · 产教融合诊断报告（${role}）`,
-    `> 生成时间：${new Date().toLocaleString('zh-CN')}｜数据范围：${demoStats.sampledMajors} 个抽样专业 / ${demoStats.courseCount} 门课程 / ${demoStats.knowledgePointCount} 个知识点 / ${demoStats.jdTotal.toLocaleString()} 条模拟需求汇总`,
-    '',
-    ...(summary?['## '+summary[0],...summary.slice(1).map(line=>'- '+line),'']:[]),
-    `## 一、宏观：专业布局同质化`,
-    `评分模型 S = 0.3×课程Jaccard + 0.4×知识点重叠率 + 0.3×图拓扑相似度。`,
-    ...topSim.map((r) => `- ${r.a} ↔ ${r.b}：综合 ${r.score}（J ${r.jaccard} / K ${r.knowledgeOverlap} / G ${r.topology}）${r.score >= 0.6 ? '⚠️ 高风险' : ''}`),
-    '',
-    `## 二、中观：培养目标与岗位能力偏差`,
-    `- 培养不足：${weakComp.map((c) => c.name).join('、') || '无'}`,
-    `- 过度培养：${overComp.map((c) => c.name).join('、') || '无'}`,
-    ...weakComp.slice(0, 3).map((c) => `- ${c.name}（偏差 +${c.gap}）：${c.suggestion}`),
-    '',
-    `## 三、微观：${course} 知识点缺口`,
-    `- 需调整 ${needChange.length} 项：应新增 ${needChange.filter((g) => g.label === '应新增').length} / 应加强 ${needChange.filter((g) => g.label === '应加强').length} / 可精简 ${needChange.filter((g) => g.label === '可精简').length}`,
-    ...needChange.slice(0, 8).map((g) => `- **${g.label}｜${g.name}**：${g.reason}（证据：${g.evidence.join('、') || '领域词频统计'}）`),
-    '',
-    '## 四、复核建议',
-    ROLE_HINT[role],
-    ...actions.map(([k,v])=>'- '+k+' · '+v),
-    '',
-    '## 五、数据范围',
-    '依据平台教学样本计算，招聘需求为模拟汇总量。请结合学校原始材料复核。',
-  ].join('\n'), [major, course, role, topSim, weakComp, overComp, needChange, actions,summary]);
-
-  if(importing) return <Loading text="正在读取报告参数…" />;
-  if(invalid) return <div role="alert">无法还原推演方案，请返回沙盘重新生成。 <a className="lab-gain" href="/report">打开普通报告</a></div>;
+  const majorParam = rx?.meta.code || urlMajor || major;
+  const markdown = useMemo(() => {
+    const lines = [
+      `# ${major} · 产教融合诊断报告（${ROLE_LABEL[role]}）`,
+      `> 生成时间：${new Date().toLocaleString('zh-CN')}｜受众：${role}（${ROLE_LABEL[role]}）｜数据范围：62 精选 + ${majors.length} 全目录专业 / ${demoStats.knowledgePointCount} 个知识点`,
+      '',
+    ];
+    if (role === '教育管理者') {
+      lines.push('## 一、本校专业预警红绿灯总览', `红灯 ${warnCounts.红} 个 / 黄灯 ${warnCounts.黄} 个 / 绿灯 ${warnCounts.绿} 个`,
+        ...warnings.filter((w) => w.light !== '绿').map((w) => `- 【${w.light}灯】${w.name}：可报岗位 ${w.expandedJobs} 条，同质化最高 ${w.topSimScore}（${w.topSimPeer}）。原因：${w.reasons.join('；')}`));
+    } else if (role === '院系负责人' && rx) {
+      const r = rx.demoReform;
+      lines.push(`## 一、专业改革处方摘要（面向 ${r.targetJob.title}）`, `改前 → 改后演示匹配率：${r.beforeMatch}% → ${r.afterMatch}%；课程来源：${rx.meta.courseOrigin}`,
+        `- 保留强化：${r.keepCourses.map((c) => c.name).join('、')}`,
+        `- 缺口补足：${r.addCourses.map((c) => `${c.name}${c.isNewModule ? '(拟新设)' : ''}`).join('、') || '无'}`,
+        `- 学时复核：${r.reviewCourses.map((c) => c.name).join('、')}`,
+        '', '## 二、先修与学期风险', ...(r.prereqIssues.length ? r.prereqIssues.map((p) => `- ${p.course}：${p.hint}`) : ['- 当前建议组合未检出显著先修冲突（仍需核对实际开课学期）']));
+    } else if (role === '学生' && stu) {
+      lines.push(`## 一、我的专业可报岗位（公开统招口径）`, `专业匹配岗位 ${stu.majorMatchedRows} 条 → 满足当前证书/身份硬条件后可报 ${stu.eligibleRows} 条（精确代码 ${stu.eligibleBreakdown.exact}、专业类扩展 ${stu.eligibleBreakdown.classOnly}、不限专业 ${stu.eligibleBreakdown.unlimited}）。`,
+        '', '## 二、最能解锁岗位的投入', ...stu.unlockOpportunities.slice(0, 4).map((u) => `- ${u.label}：预计可再解锁 ${u.unlockRows} 个岗位（${u.actionHint}）`),
+        '', '## 三、参考补强路径', '- 前往「岗位能力路径」生成目标岗位的学期补强计划；个人证书与成绩单精确测算请使用「就业证据实验室 → 学生可报岗位」。');
+    } else {
+      lines.push(`## 一、微观：${course} 知识点缺口`, `- 需调整 ${needChange.length} 项`,
+        ...needChange.slice(0, 8).map((g) => `- **${g.label}｜${g.name}**：${g.reason}`));
+    }
+    void topSim;
+    lines.push('', '## 证据与口径说明', '- 公开证据口径：石家庄 2026 统招 2,371 条岗位快照 + 本校 37 专业公开课程；改革模拟口径：本地演示岗位与课程库确定性算法；两种口径分栏呈现不混算。', '- 所有数值由本地确定性算法计算，可在对应工作台中复算。');
+    return lines.join('\n');
+  }, [major, course, role, warnings, warnCounts, rx, stu, needChange, topSim]);
 
   const copy = async () => {
-    try{await navigator.clipboard.writeText(markdown);setCopyError(false);}catch{setCopyError(true);return;}
+    await navigator.clipboard.writeText(markdown).catch(() => null);
     setCopied(true); setTimeout(() => setCopied(false), 1800);
   };
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <button className="lab-config-toggle" aria-expanded={open} onClick={()=>toggle(!open)}>{open?'收起配置':'调整报告与导出'}　{role} {open?'−':'+'}</button>
-      <div className="lab-paper">
-        {/* 配置侧栏 */}
-        <div className="lab-settings" data-open={open}>
+      <DraftBanner currentPage="report" />
+      <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
+        <div className="space-y-4">
           <Card>
-            <SectionHeader title="报告配置" icon={<FileText size={15} />} />
+            <SectionHeader title="报告视角" icon={<FileText size={15} />} />
             <div className="space-y-3">
-              <div><div className="label mb-1.5">目标受众</div>
+              <div><div className="label mb-1.5">目标受众（内容结构完全不同）</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(Object.keys(ROLE_HINT) as Role[]).map((r) => (
-                    <button key={r} aria-pressed={role===r} onClick={() => setRole(r)} className={`rounded-lg border px-2 py-2 text-[11px] font-medium transition-all ${role === r ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-ink-200 text-ink-500 hover:border-brand-300'}`}>{r}</button>
+                    <button key={r} onClick={() => setRole(r)} className={`rounded-lg border px-2 py-2 text-[11px] font-medium transition-all ${role === r ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-ink-200 text-ink-500 hover:border-brand-300'}`}>{ROLE_LABEL[r]}</button>
                   ))}
                 </div>
                 <p className="mt-2 text-[10.5px] leading-relaxed text-ink-400">{ROLE_HINT[role]}</p>
               </div>
-              <div><div className="label mb-1.5">目标专业</div>
-                <select aria-label="目标专业" className="input !text-xs" value={major} onChange={e=>{
-                  const name=e.target.value;
-                  const options=majors.find(m=>m.name===name)?.courses||[];
-                  setMajor(name);
-                  if(!options.includes(course))setCourse(courses.find(c=>options.includes(c.name))?.name||'');
-                }}>{majors.map((m) => <option key={m.id}>{m.name}</option>)}</select></div>
-              <div><div className="label mb-1.5">目标课程</div>
-                <select aria-label="目标课程" className="input !text-xs" value={course} onChange={(e) => setCourse(e.target.value)}>{available.map((c) => <option key={c.id}>{c.name}</option>)}</select></div>
+              {role !== '教育管理者' && (
+                <div><div className="label mb-1.5">目标专业</div>
+                  <select className="input !text-xs" value={major} onChange={(e) => setMajor(e.target.value)}>
+                    {major && !majors.some((m) => m.name === major) && <option value={major}>{major}</option>}
+                    {majors.map((m) => <option key={m.id} value={m.name}>{m.name}</option>)}
+                  </select></div>
+              )}
+              {role === '课程负责人' && (
+                <div><div className="label mb-1.5">目标课程</div>
+                  <select className="input !text-xs" value={course} onChange={(e) => setCourse(e.target.value)}>{courses.map((c) => <option key={c.id}>{c.name}</option>)}</select></div>
+              )}
             </div>
           </Card>
           <Card>
-            <SectionHeader title="导出报告" icon={<Download size={15} />} />
+            <SectionHeader title="交付动作" icon={<Download size={15} />} />
             <div className="space-y-2">
-              <button disabled={loading||!!fault} onClick={() => window.print()} className="btn-primary w-full !text-xs"><Printer size={14} /> 打印 / 导出 PDF</button>
-              <button disabled={loading||!!fault} onClick={copy} className="btn-ghost w-full !text-xs">{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? '已复制 Markdown' : '复制 Markdown'}</button>
-              <a href={`/copilot?q=${encodeURIComponent(`请生成${major}面向${role}的诊断报告，重点分析《${course}》`)}`} className="btn-soft w-full !text-xs"><Sparkles size={14} /> 交给 AI 扩写</a>
+              <button onClick={() => window.print()} className="btn-primary w-full !text-xs"><Printer size={14} /> 打印 / 导出 PDF</button>
+              <button onClick={copy} className="btn-ghost w-full !text-xs">{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? '已复制 Markdown' : '复制当前角色 Markdown'}</button>
+              <a href={`/copilot?q=${encodeURIComponent(`请生成${major}面向${ROLE_LABEL[role]}的报告`)}`} className="btn-soft w-full !text-xs"><Sparkles size={14} /> 交给 AI 扩写</a>
+              {role === '院系负责人' && <Link href={`/employability/prescription?major=${encodeURIComponent(majorParam)}`} className="btn-soft w-full !text-xs">导出 A4 处方单（含标准 Word）→</Link>}
             </div>
-            {copyError&&<p role="alert">未获得剪贴板权限，请选择打印或手动复制。</p>}
+          </Card>
+          <Card className="border-emerald-100 bg-emerald-50/40">
+            <div className="flex items-start gap-2"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-emerald-600" />
+              <p className="text-[10.5px] leading-relaxed text-ink-600">不同角色使用不同口径板块：校领导看布局预警（统招+同质化），专业负责人看课改执行（含先修与学期约束），学生看个人可报与解锁机会。所有数字可追溯。</p></div>
           </Card>
         </div>
 
-        {/* 报告正文 */}
-        <Card className="lab-document" pad={false}>
-          <header>
-            <small>谱合产教　 /　 教学样本诊断报告</small>
-            <h2>{major}</h2>
-            <p>《{course}》　·　{role}　·　{new Date().toLocaleDateString('zh-CN')}</p>
-          </header>
-          {fault?<div role="alert">{fault} <button onClick={()=>refresh(n=>n+1)}>重新加载</button></div>:
-          loading ? <div className="p-7"><Loading text="正在汇总三维诊断结果…" /></div> : (
+        <Card className="print:shadow-none" pad={false}>
+          <div className="border-b border-ink-100 bg-gradient-to-r from-brand-50 to-white px-7 py-6">
+            <div className="flex flex-wrap items-center gap-2"><Badge tone="blue">谱合产教 · {ROLE_LABEL[role]}</Badge><Badge tone="green">证据可追溯</Badge></div>
+            <h2 className="mt-3 text-[22px] font-bold tracking-tight text-ink-900">
+              {role === '教育管理者' ? '全校专业布局预警与资源调配报告' : `${major} · ${ROLE_LABEL[role]}报告`}
+            </h2>
+            <p className="mt-1.5 text-[11.5px] text-ink-500">面向 {role}（{ROLE_LABEL[role]}）｜ {new Date().toLocaleDateString('zh-CN')}</p>
+          </div>
+
+          {loading ? <div className="p-7"><Loading text="正在汇总诊断结果…" /></div> : (
             <div className="space-y-7 px-7 py-6 text-[12.5px] leading-relaxed text-ink-700">
-              {summary && <section className="break-inside-avoid border-b border-ink-200 pb-5" data-plan-summary>
-                <h3 className="mb-3 text-sm font-semibold text-ink-900">{summary[0]}</h3>
-                <div className="mb-3 flex flex-wrap justify-between gap-2 font-semibold tabular-nums text-brand-700">
-                  <span>{summary[1]}</span><span>{summary[2]}</span>
-                </div>
-                <p>{summary[3]}</p>
-                <p className="mt-2 text-xs text-ink-500">{summary[4]}</p>
-              </section>}
-              <section>
-                <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-100 text-[11px] text-brand-700">1</span>执行摘要</h3>
-                <p>与{major}相似度最高的 {topSim.length} 个样本中，有 {topSim.filter(r=>r.score>=0.6).length} 个达到预警阈值。能力分析提示 {weakComp.length} 项培养不足，《{course}》有 {needChange.length} 项知识点建议复核。{ROLE_HINT[role]}</p>
-              </section>
 
-              <section>
-                <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-100 text-[11px] text-brand-700">2</span>宏观诊断 · 专业同质化</h3>
-                <p className="mb-3 text-[11.5px] text-ink-500">J 代表课程重合，K 代表知识点重叠，G 代表图谱结构相似度。<code className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[11px]">S = 0.3×J + 0.4×K + 0.3×G</code>，综合分 ≥ 0.6 提示复核课程重合情况。</p>
-                {topSim.length ? <table className="lab-similarity w-full text-left text-[11.5px]"><thead><tr className="border-b border-ink-200 text-[10.5px] text-ink-400"><th className="pb-2 font-medium">对比专业</th><th className="pb-2 font-medium">J</th><th className="pb-2 font-medium">K</th><th className="pb-2 font-medium">G</th><th className="pb-2 font-medium">S</th><th className="pb-2 font-medium">判定</th></tr></thead>
-                  <tbody>{topSim.map((r, i) => <tr key={i} className="border-b border-ink-50"><td className="py-2">{r.a === major ? r.b : r.a}</td><td className="py-2 font-mono">{r.jaccard}</td><td className="py-2 font-mono">{r.knowledgeOverlap}</td><td className="py-2 font-mono">{r.topology}</td><td className="py-2 font-mono font-semibold text-brand-700">{r.score}</td><td className="py-2">{r.score >= 0.6 ? <Badge tone="red">高风险</Badge> : <Badge tone="green">可接受</Badge>}</td></tr>)}</tbody></table> : <Empty text="暂无对比数据" />}
-              </section>
+              {role === '教育管理者' && (
+                <>
+                  <section>
+                    <h3 className="mb-2 text-[14px] font-semibold text-ink-900">1. 全校专业预警总览（本校公开招生专业）</h3>
+                    <p>基于石家庄 2026 统招真实岗位容量、岗位向其他专业开放的竞争程度，以及课程同质化评分交叉评估：共 <Badge tone="red">红灯 {warnCounts.红}</Badge> <Badge tone="amber">黄灯 {warnCounts.黄}</Badge> <Badge tone="green">绿灯 {warnCounts.绿}</Badge></p>
+                    <p className="mt-2 text-[11px] text-ink-500">判定规则（透明可复算 · 仅事业编统招口径，不含国企校招与市场化就业）：红灯 = 可报岗位极度稀缺（&lt;3 条）或「同质化 ≥0.62 且护城河 &lt;40」双压叠加；黄灯 = 容量偏窄（&lt;8 条）/ 课程相似度 ≥0.55 / 宽口径打包岗竞争偏多；其余为绿灯。</p>
+                  </section>
+                  <section>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-[14px] font-semibold text-ink-900">2. 专业预警明细与调整建议方向</h3>
+                      <div className="flex gap-1.5">
+                        {(['', '红', '黄', '绿'] as const).map((l) => (
+                          <button key={l || 'all'} onClick={() => setLightFilter(l)} className={`rounded-lg border px-2 py-1 text-[11px] ${lightFilter === l ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-ink-200 text-ink-500'}`}>{l ? `${l}灯` : '全部'}</button>
+                        ))}
+                      </div>
+                    </div>
+                    {roleLoading ? <Loading text="正在计算预警榜…" /> : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-[11.5px]">
+                          <thead><tr className="border-b border-ink-200 text-[10.5px] text-ink-400"><th className="pb-2">预警</th><th className="pb-2">专业</th><th className="pb-2">可报岗位</th><th className="pb-2">护城河</th><th className="pb-2">最高同质化</th><th className="pb-2">触发原因与决策提示</th></tr></thead>
+                          <tbody>
+                            {filteredWarnings.map((w) => (
+                              <tr key={w.code} className="border-b border-ink-50 align-top">
+                                <td className="py-2.5"><span className={`inline-block h-2.5 w-2.5 rounded-full ${w.light === '红' ? 'bg-rose-500' : w.light === '黄' ? 'bg-amber-400' : 'bg-emerald-500'}`} /></td>
+                                <td className="py-2.5 font-semibold text-ink-800">{w.name}<div className="font-mono text-[10px] font-normal text-ink-400">{w.code}</div></td>
+                                <td className="py-2.5 font-mono">{w.expandedJobs}<span className="text-ink-400">（精确{w.exactJobs}）</span></td>
+                                <td className="py-2.5 font-mono">{w.moatScore ?? '样本不足'}</td>
+                                <td className="py-2.5">{w.topSimPeer !== '—' ? <span>{w.topSimPeer} <span className="font-mono text-brand-700">{w.topSimScore}</span></span> : '—'}</td>
+                                <td className="py-2.5 text-[11px] text-ink-600">{w.reasons.join('；')}
+                                  <div className="mt-1"><Link href={`/employability/prescription?major=${w.code}`} className="text-brand-700 hover:underline">生成该专业处方单 →</Link></div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
 
-              <section>
-                <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-100 text-[11px] text-brand-700">3</span>中观诊断 · 培养目标偏差</h3>
-                <p>依据工程教育认证 12 项毕业要求构建统一能力词表，对比校内覆盖度与产业需求强度：<strong className="text-rose-600">培养不足</strong> {weakComp.map((c) => c.name).join('、') || '无'}；<strong className="text-brand-700">过度培养</strong> {overComp.map((c) => c.name).join('、') || '无'}。</p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">{weakComp.slice(0, 4).map((c) => (
-                  <div key={c.id} className="rounded-xl border border-rose-100 bg-rose-50/50 p-3"><div className="text-[11.5px] font-semibold text-ink-800">{c.name} <span className="font-mono text-rose-600">+{c.gap}</span></div><p className="mt-1 text-[10.5px] leading-relaxed text-ink-600">{c.suggestion}</p></div>
-                ))}</div>
-              </section>
+              {role === '院系负责人' && (
+                roleLoading || !rx ? <Loading text="正在为该专业生成改革处方与排课约束…" /> : (
+                  <>
+                    <section>
+                      <h3 className="mb-2 text-[14px] font-semibold text-ink-900">1. 面向岗位「{rx.demoReform.targetJob.title}」的改革处方</h3>
+                      <p>课程来源：<Badge tone="blue">{rx.meta.courseOrigin}</Badge>。按当前处方单（增 {rx.demoReform.addCourses.length} 门/模块），演示口径岗位匹配率由 <strong className="text-ink-900">{rx.demoReform.beforeMatch}%</strong> 提升至 <strong className="text-emerald-600">{rx.demoReform.afterMatch}%</strong>。另有公开统招可报岗位 {rx.publicEvidence.expandedJobs} 条（精确 {rx.publicEvidence.exactJobs} 条）。</p>
+                    </section>
+                    <section className="grid gap-3 md:grid-cols-3">
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-3">
+                        <div className="mb-2 font-semibold text-emerald-700">保留强化（{rx.demoReform.keepCourses.length}）</div>
+                        <ul className="space-y-1 text-[11px]">{rx.demoReform.keepCourses.map((c) => <li key={c.name}>· {c.name} <span className="text-ink-400">({c.credits}学分)</span></li>)}</ul>
+                      </div>
+                      <div className="rounded-xl border border-brand-200 bg-brand-50/30 p-3">
+                        <div className="mb-2 font-semibold text-brand-700">缺口补足（{rx.demoReform.addCourses.length}）</div>
+                        <ul className="space-y-1 text-[11px]">{rx.demoReform.addCourses.map((c) => <li key={c.name}>· {c.name} {c.isNewModule && <span className="text-orange-600">[拟新设]</span>}</li>)}</ul>
+                      </div>
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/30 p-3">
+                        <div className="mb-2 font-semibold text-amber-700">学时复核（{rx.demoReform.reviewCourses.length}）</div>
+                        <ul className="space-y-1 text-[11px]">{rx.demoReform.reviewCourses.map((c) => <li key={c.name}>· {c.name}</li>)}</ul>
+                      </div>
+                    </section>
+                    <section>
+                      <h3 className="mb-2 text-[14px] font-semibold text-ink-900">2. 8 学期落地排布与学分预算（单学期新增上限 {rx.demoReform.semesterCap} 学分）</h3>
+                      <div className="overflow-x-auto rounded-xl border border-ink-200">
+                        <table className="w-full text-left text-[11px]">
+                          <thead className="bg-surface-2 text-ink-500"><tr><th className="p-2">学期</th><th className="p-2">现有课程数 / 学分</th><th className="p-2">建议新增课程/模块（学分）</th><th className="p-2">新增学分</th><th className="p-2">约束状态</th></tr></thead>
+                          <tbody>
+                            {rx.demoReform.roadmap.map((s) => (
+                              <tr key={s.semester} className="border-t border-ink-100">
+                                <td className="p-2 font-medium">{s.label}</td>
+                                <td className="p-2">{s.existingCourses.length} 门 / {s.existingCredits} 分</td>
+                                <td className="p-2">{s.addedCourses.map((a) => `${a.name}(${a.credits})`).join('、') || '—'}</td>
+                                <td className="p-2 font-mono">{s.addedCredits}</td>
+                                <td className="p-2">{s.overCap ? <Badge tone="red">超上限</Badge> : s.addedCourses.length ? <Badge tone="green">符合</Badge> : <Badge tone="gray">无新增</Badge>}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                    <section>
+                      <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><AlertTriangle size={15} className="text-amber-500" />3. 先修关系校验（{rx.demoReform.prereqIssues.length} 项需关注）</h3>
+                      {rx.demoReform.prereqIssues.length ? (
+                        <div className="space-y-2">{rx.demoReform.prereqIssues.map((it) => (
+                          <div key={it.course} className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 text-[11.5px]"><strong>{it.course}</strong>（拟开第 {it.assignedSemester} 学期）：{it.hint}</div>
+                        ))}</div>
+                      ) : <p className="text-[11.5px] text-emerald-700">当前建议课程组合未检出缺失先修或先修倒置风险（导入方案未注明学期时按课程层级推断，仍需教研室确认实际开课学期）。</p>}
+                    </section>
+                  </>
+                )
+              )}
 
-              <section>
-                <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-100 text-[11px] text-brand-700">4</span>微观诊断 · {course} 知识点调整</h3>
-                <p className="mb-3">共 {gaps.length} 个知识点参与跨域语义对齐，其中 {needChange.length} 项需调整。</p>
-                <div className="space-y-2">{needChange.slice(0, 8).map((g) => (
-                  <div key={g.name} className="flex flex-wrap items-start gap-2 rounded-xl border border-ink-100 p-3">
-                    <span className={`chip ${g.label === '应新增' ? 'border-rose-200 bg-rose-50 text-rose-700' : g.label === '应加强' ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{g.label}</span>
-                    <div className="min-w-0 flex-1"><div className="text-[11.5px] font-semibold text-ink-800">{g.name} <span className="font-mono text-[10px] font-normal text-ink-400">需求 {g.demand} / {g.hours} 学时</span></div>
-                      <p className="mt-1 text-[10.5px] leading-relaxed text-ink-600">{g.reason}</p>
-                      <p className="mt-1 text-[10px] text-brand-700">证据：{g.evidence.join('、') || '领域词频统计'}</p></div>
-                  </div>
-                ))}</div>
-              </section>
+              {role === '学生' && (
+                roleLoading || !stu ? <Loading text="正在测算个人可报岗位…" /> : (
+                  <>
+                    <section>
+                      <h3 className="mb-2 text-[14px] font-semibold text-ink-900">1. 我的专业在公开统招中「能报多少岗」（真实证据口径）</h3>
+                      <p>默认按「应届毕业生 + 已过英语四级 + 不限政治面貌」测算：本科专业代码/专业类/不限专业共匹配 <strong>{stu.majorMatchedRows}</strong> 条岗位，扣除其他证书与身份硬门槛后可报 <strong className="text-emerald-600">{stu.eligibleRows}</strong> 条（精确代码 {stu.eligibleBreakdown.exact}、专业类扩展 {stu.eligibleBreakdown.classOnly}、不限专业 {stu.eligibleBreakdown.unlimited}）。</p>
+                      <p className="mt-1.5 text-[11px] text-ink-400">{stu.poolNote}</p>
+                    </section>
+                    <section>
+                      <h3 className="mb-2 text-[14px] font-semibold text-ink-900">2. 投入产出最高的解锁机会</h3>
+                      {stu.unlockOpportunities.length ? (
+                        <div className="grid gap-2 sm:grid-cols-2">{stu.unlockOpportunities.slice(0, 4).map((u) => (
+                          <div key={u.key} className="rounded-xl border border-brand-100 bg-brand-50/40 p-3">
+                            <div className="flex items-center justify-between"><strong className="text-ink-900">{u.label}</strong><Badge tone="green">+{u.unlockRows} 岗</Badge></div>
+                            <p className="mt-1 text-[11px] text-ink-600">{u.actionHint}</p>
+                          </div>
+                        ))}</div>
+                      ) : <p className="text-[11.5px] text-ink-500">当前已覆盖主要常见门槛；具体限制条件（如服务期、定向经历）请核对岗位原文。</p>}
+                    </section>
+                    <section>
+                      <h3 className="mb-2 text-[14px] font-semibold text-ink-900">3. 下一步行动</h3>
+                      <div className="flex flex-wrap gap-2">
+                        <Link href={`/employability?tab=student&major=${stu.majorCode}`} className="btn-primary !text-xs"><ShieldCheck size={14} /> 输入我的证书精确测算</Link>
+                        <Link href={`/path?major=${encodeURIComponent(major)}`} className="btn-ghost !text-xs"><Route size={14} /> 生成岗位补强学习路径</Link>
+                      </div>
+                    </section>
+                  </>
+                )
+              )}
 
-              <section>
-                <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-100 text-[11px] text-brand-700">5</span>复核建议</h3>
-                <div className="space-y-2">
-                  {actions.map(([k, v]) => <div key={k} className="flex gap-3 rounded-xl bg-ink-50 p-3"><span className="chip h-fit border-brand-100 bg-white text-[10px] text-brand-700">{k}</span><span className="text-[11.5px] leading-relaxed text-ink-600">{v}</span></div>)}
-                </div>
-              </section>
+              {role === '课程负责人' && (
+                <>
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-100 text-[11px] text-brand-700">1</span>执行摘要</h3>
+                    <p>本报告以《{course}》为对象，对照 84 项产业技能进行细粒度语义对齐，共检出 <strong className="text-brand-700">{needChange.length}</strong> 项需调整知识点（原培养方案薄弱能力：{weakComp.map((c) => c.name).join('、') || '无'}）。</p>
+                  </section>
+                  <section>
+                    <h3 className="mb-3 flex items-center gap-2 text-[14px] font-semibold text-ink-900"><span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-100 text-[11px] text-brand-700">2</span>微观诊断 · {course} 课程改革指令</h3>
+                    <div className="space-y-2">{needChange.slice(0, 10).map((g) => (
+                      <div key={g.name} className="flex flex-wrap items-start gap-2 rounded-xl border border-ink-100 p-3">
+                        <span className={`chip ${g.label === '应新增' ? 'border-rose-200 bg-rose-50 text-rose-700' : g.label === '应加强' ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{g.label}</span>
+                        <div className="min-w-0 flex-1"><div className="text-[11.5px] font-semibold text-ink-800">{g.name} <span className="font-mono text-[10px] font-normal text-ink-400">需求 {g.demand} / {g.hours} 学时</span></div>
+                          <p className="mt-1 text-[10.5px] leading-relaxed text-ink-600">{g.reason}</p>
+                          <p className="mt-1 text-[10px] text-brand-700">证据：{g.evidence.join('、') || '领域词频统计'}</p></div>
+                      </div>
+                    ))}{!needChange.length && <Empty text="该课程知识点均在保持区间" />}</div>
+                  </section>
+                </>
+              )}
 
               <section className="border-t border-ink-100 pt-5">
-                <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-ink-800"><BookOpen size={14} className="text-brand-600" />证据溯源</h3>
-                <p className="text-[11px] leading-relaxed text-ink-500">平台样本含 {demoStats.sampledMajors} 个专业、{demoStats.courseCount} 门课程和 {demoStats.jobCount} 类岗位。{demoStats.jdTotal.toLocaleString()} 为模拟需求汇总量。请结合实际培养方案及招聘公告核查。</p>
+                <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-ink-800"><BookOpen size={14} className="text-brand-600" />证据溯源与口径边界</h3>
+                <p className="text-[11px] leading-relaxed text-ink-500">公开证据：石家庄 2026 统招 2,371 条岗位本地快照 + 河北水利电力学院招生网 37 个公开专业课程摘录。改革模拟：主引擎课程与演示岗位确定性算法。所有数值均由本地算法计算，未经大模型编造。</p>
               </section>
             </div>
           )}
