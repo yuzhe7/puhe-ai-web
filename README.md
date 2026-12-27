@@ -4,6 +4,7 @@
 以双侧三层知识图谱为数据底座，将高校侧的「专业—培养目标—课程/知识点」与产业侧的「岗位类别—能力要求—技能点」对齐到同一本体，所有诊断数值均由本地确定性算法产出、可逐层溯源复算，大模型负责工具编排与语言组织。
 
 - **在线演示**：https://puhe-edu-graph-ui.app.workbuddy.host/?sharecode=P33WR5ZZCH （访问时请保留 `?sharecode=P33WR5ZZCH`）
+- **技术文档**：[`docs/谱合产教-技术文档.pdf`](docs/谱合产教-技术文档.pdf)（30 页正式提交版 PDF，含 5 张原创架构图与 14 张实拍截图；Word 可编辑版同名 `.docx`，Markdown 源稿见 `docs/02-技术文档.md`）
 - **演示账号**：打开链接直接进入「总览驾驶舱」无需登录；若访问 `/login`，点击「填入演示账号」即可（演示密码 `puhe-demo`，任意非空密码均可进入）。
 - **开源许可与数据说明**：仓库不含任何 API 密钥，密钥一律通过环境变量注入；未配置密钥时自动使用本地确定性引擎，全部核心算法与页面照常运行。
 
@@ -33,7 +34,7 @@
   - **RAG 检索增强**：TF-IDF + 余弦相似度检索培养方案、课程大纲、岗位 JD、政策文件与跨域术语；校本方案/文档增量入库后全量重算 IDF 与倒排索引权重，避免排序漂移。
   - **15 个 Function Calling 工具**：统一封装 RAG 检索、图谱查询、同质化分析、能力诊断、缺口定位、护城河分析、背包优化、处方单生成等能力；未配置大模型时由本地意图路由兜底调用同一套工具，保证结论一致。
   - **MCP 服务端**：`/api/mcp` 实现 `initialize` / `tools/list` / `tools/call`，支持外部 Agent 直接调用。
-- **安全与可靠性**：服务端 API 限流（默认不信任 `X-Forwarded-For`，仅在 `TRUST_PROXY=1` 时采信代理头最右侧合法 IP）；密钥仅存服务端环境变量或内存；处方单 Word 导出基于纯 JS `jszip` 生成，服务端无 Python 依赖；Docker 单容器监听 `7860`（含 `HEALTHCHECK` 与非 root 用户）。
+- **安全与可靠性**：服务端 API 限流（默认不信任 `X-Forwarded-For`，仅在 `TRUST_PROXY=1` 时采信代理头最右侧合法 IP）；密钥仅存服务端环境变量或内存；处方单 Word 导出与 Excel 解析通过常驻 Python Worker（`py-worker.ts` + `scripts/py_worker.py`）非阻塞执行，并支持在无 Python 的纯 Node 云端托管环境切换为同接口纯 JS `jszip` 实现（本在线演示实例即采用纯 JS 实现）；Docker 单容器监听 `7860`（含 `HEALTHCHECK` 与非 root 用户）。
 
 ## 三、安装运行指南
 
