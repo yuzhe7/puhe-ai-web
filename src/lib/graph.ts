@@ -170,7 +170,11 @@ export function topRiskOf(name: string, gate?: string): { other: string; score: 
   const key = `${name}::${gate || ''}`;
   if (topRiskCache.has(key)) return topRiskCache.get(key)!;
   if (!gate) {
-    const hit = similarityMatrix().find((c) => (c.a === name || c.b === name) && c.a !== c.b);
+    // 取全部同伴中同质化分数最高者，而非矩阵里最先出现的一条；同分仍保留首次出现者
+    let hit: SimilarityCell | null = null;
+    for (const c of similarityMatrix()) {
+      if ((c.a === name || c.b === name) && c.a !== c.b && (!hit || c.score > hit.score)) hit = c;
+    }
     if (hit) {
       const best = { other: hit.a === name ? hit.b : hit.a, score: hit.score };
       topRiskCache.set(key, best);
